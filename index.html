@@ -129,20 +129,35 @@ p{margin:0;max-width:60ch}img{max-width:100%;height:auto;display:block}a{color:i
 
 <style>
 #how{background:var(--ivory);color:var(--ink)}
-#how ol{list-style:none;counter-reset:s;margin:34px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:30px clamp(20px,3vw,40px)}
-#how li{counter-increment:s;border-top:5px solid #c99a55;padding-top:18px}
-#how li::before{content:counter(s);font:700 44px/1 "Grenze Gotisch",Georgia,serif;color:#a3560f}
-#how li p{margin-top:6px}#how h3{margin-top:4px}
-@media(max-width:900px){#how ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:520px){#how ol{grid-template-columns:minmax(0,1fr)}#how li{display:grid;grid-template-columns:44px minmax(0,1fr)}#how li::before{grid-row:span 2}}
+#how h2+p{margin-top:12px;font-size:19px}
+#how ol{list-style:none;margin:34px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px clamp(20px,2.6vw,34px)}
+#how h3{font-size:27px;margin-top:16px}#how li p{margin-top:6px}
+.v{height:142px;border-radius:10px;background:var(--night);color:var(--ivory);padding:16px;font:600 14px/1.2 Barlow,sans-serif;display:flex;flex-direction:column;justify-content:center;gap:8px;overflow:hidden}
+.v .r{display:flex;justify-content:space-between;gap:10px;align-items:center}.v small{font-size:13px;font-weight:400;color:#c3d3dc}
+.v .live{background:#c8372d;color:#fff;border-radius:4px;padding:4px 8px}
+.tl{position:relative;height:16px;border-radius:4px;background:#c99a55}
+.tl u{position:absolute;top:-7px;bottom:-7px;width:4px;border-radius:2px;background:var(--blue)}
+.k{display:flex;justify-content:space-between;align-items:center;opacity:.55}.k.on{opacity:1}
+.k span{display:flex;gap:7px;align-items:center;background:#060b10;padding:6px 8px;font-size:13px}.k b{color:#6bc4ff;font-weight:600}.k em{color:#ffa566;font-style:normal}.k svg{width:22px;height:9px;fill:#fff}
+.k i{font-style:normal;font-size:13px}.k.on i{color:var(--gold)}
+.grp{position:relative;border:2px solid var(--gold);border-radius:8px;padding:14px 12px 10px;display:flex;justify-content:space-between}.grp::before{content:"3K";position:absolute;top:-11px;left:10px;background:var(--gold);color:var(--ink);border-radius:4px;padding:2px 8px}
+.seg{display:flex;height:34px;gap:3px}.seg span{display:grid;place-items:center;background:var(--blue);color:var(--ink);border-radius:4px;font-size:13px}.seg s{display:grid;place-items:center;text-decoration:none;font-size:13px;font-weight:400;border:2px dashed #6f8796;border-radius:4px;color:#c3d3dc}
+.wide{position:relative;align-self:center;height:108px;aspect-ratio:16/9;border-radius:4px;background:linear-gradient(#4c5d68 66%,#6b5340 66%)}.wide::before{content:"";position:absolute;inset:0;background:#060b10a8;clip-path:polygon(0 0,29% 0,29% 100%,71% 100%,71% 0,100% 0,100% 100%,0 100%)}
+.wide::after{content:"";position:absolute;inset:-3px 29%;border:3px solid var(--gold);border-radius:4px}.wide svg{position:absolute;inset:0;margin:auto;width:26px;height:26px;stroke:#fff;stroke-width:2}
+.f{display:flex;gap:9px;align-items:center;font-weight:400}.f::before{content:"";width:13px;height:20px;border-radius:3px;border:2px solid #6f8796;flex:none}.f.on{font-weight:600}.f.on::before{background:var(--blue);border-color:var(--blue)}
+@media(max-width:960px){#how ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){#how ol{grid-template-columns:minmax(0,1fr);gap:32px}}
 </style>
 <section class="band" id="how"><div class="in">
   <h2>His job starts when yours ends</h2>
+  <p>Here’s what happens to one 3K, from your stream to your phone.</p>
   <ol>
-    <li><h3>You stream</h3><p>Go live on Twitch like always. Nothing to press mid-match.</p></li>
-    <li><h3>He finds you</h3><p>He goes back through the recording and reads the killfeed for your name.</p></li>
-    <li><h3>He cuts</h3><p>Tall for phones, killfeed enlarged, waiting trimmed out, slow-mo on the last kill.</p></li>
-    <li><h3>You post</h3><p>Finished clips land in a folder, named by date, kill count and the time it happened.</p></li>
+    <li><div class="v" aria-hidden="true"><div class="r"><span class="live">Live</span><span>3 h 42 min</span></div><div class="tl"></div><div class="r"><small>7:00 PM</small><small>10:42 PM</small></div></div><h3>1. You stream</h3><p>Play like you always do, with the killfeed on screen. When you’re done, he gets the recording of the whole stream.</p></li>
+    <li><div class="v" aria-hidden="true"><div class="k on"><span><b>YourName</b><svg viewBox="0 0 44 18" aria-hidden="true"><path d="M0 4h44v5H22l-4 9h-6l2-9H0z"/></svg><em>Tinderbox</em></span><i>Yours</i></div><div class="k"><span><b>Vantor</b><svg viewBox="0 0 44 18" aria-hidden="true"><path d="M0 4h44v5H22l-4 9h-6l2-9H0z"/></svg><em>Mudlark</em></span><i>Skipped</i></div><div class="k"><span><b>OxbowJim</b><svg viewBox="0 0 44 18" aria-hidden="true"><path d="M0 4h44v5H22l-4 9h-6l2-9H0z"/></svg><em>YourName</em></span><i>Skipped</i></div></div><h3>2. He reads the killfeed</h3><p>He checks the corner of the screen the whole way through. Your name on the left means you got the kill. Your deaths and your teammates’ kills get skipped.</p></li>
+    <li><div class="v" aria-hidden="true"><div class="grp"><span>8:31:15</span><span>8:31:19</span><span>8:31:33</span></div><small>Three kills, 18 seconds, one clip</small></div><h3>3. He groups the kills</h3><p>Kills within 20 seconds of each other become one clip, up to an ace. A kill on its own still gets its own clip.</p></li>
+    <li><div class="v" aria-hidden="true"><div class="seg"><span style="flex:8">Kills 1 and 2</span><s style="flex:6">Walking</s><span style="flex:5">Kill 3</span></div><small>The dashed part gets removed</small></div><h3>4. He cuts the waiting</h3><p>The clip opens about two seconds before the first kill and ends right after the last. If you spent more than 8 seconds walking between kills, that part goes.</p></li>
+    <li><div class="v" aria-hidden="true"><div class="wide"><svg viewBox="0 0 26 26"><path d="M13 0v9M13 17v9M0 13h9M17 13h9"/></svg></div></div><h3>5. He fits it to a phone</h3><p>He crops to a tall video around your crosshair and enlarges the killfeed. Each kill gets a small zoom, and the last one plays in slow motion.</p></li>
+    <li><div class="v" aria-hidden="true"><div class="f">2026-12-24 2K 7-52 PM</div><div class="f on">2026-12-24 3K 8-31 PM</div><div class="f">2026-12-24 4K 9-24 PM</div></div><h3>6. You pick and post</h3><p>Every clip lands in one folder, named by date, kill count and the time it happened. Watch them, keep the good ones and post them where you like.</p></li>
   </ol>
 </div></section>
 
