@@ -145,7 +145,7 @@ p{margin:0;max-width:60ch}img{max-width:100%;height:auto;display:block}a{color:i
     <li><h3>You stream</h3><p>Go live on Twitch like always. Nothing to press mid-match.</p></li>
     <li><h3>He finds you</h3><p>He goes back through the recording and reads the killfeed for your name.</p></li>
     <li><h3>He cuts</h3><p>Tall for phones, killfeed enlarged, waiting trimmed out, slow-mo on the last kill.</p></li>
-    <li><h3>You post</h3><p>Finished clips land in a folder, named by kill count. Pick your favorites.</p></li>
+    <li><h3>You post</h3><p>Finished clips land in a folder, named by date, kill count and the time it happened.</p></li>
   </ol>
 </div></section>
 
@@ -202,18 +202,18 @@ footer img{height:52px;width:auto}footer p{margin:0!important}
 {
 const $=i=>document.getElementById(i),ME='PrimePaladin633';
 const clips=[
- {tag:'1K',name:'One clean kill',at:'0:18:06',foes:['RookEnd']},
- {tag:'2K',name:'Two at the door',at:'0:52:40',foes:['Mudlark','OxbowJim']},
- {tag:'3K',name:'Three in one push',at:'1:31:15',foes:['Tinderbox','quietgoose','Gristmill']},
- {tag:'4K',name:'Four, one left',at:'2:24:52',foes:['HollowOak','penny_drop','BriarFox','Vantor']},
- {tag:'Ace',name:'The whole team',at:'3:20:33',foes:['Larkspur','ironvale','MossyKeep','dustpan','Coldharbor']}];
+ {tag:'1K',name:'One clean kill',at:'7:18 PM',foes:['RookEnd']},
+ {tag:'2K',name:'Two at the door',at:'7:52 PM',foes:['Mudlark','OxbowJim']},
+ {tag:'3K',name:'Three in one push',at:'8:31 PM',foes:['Tinderbox','quietgoose','Gristmill']},
+ {tag:'4K',name:'Four, one left',at:'9:24 PM',foes:['HollowOak','penny_drop','BriarFox','Vantor']},
+ {tag:'Ace',name:'The whole team',at:'10:20 PM',foes:['Larkspur','ironvale','MossyKeep','dustpan','Coldharbor']}];
 const X=[135,-62,333,135,-62],GAP=1.15,LEAD=1,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let n=2,t=0,last=0,playing=!still,seen=false,raf=0,rows=[];
 const kill=i=>LEAD+i*GAP,len=()=>kill(clips[n].foes.length-1)+2.4,ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
 clips.forEach((c,i)=>{const b=document.createElement('button');b.type='button';b.style.setProperty('--h',64+i*17+'px');
  b.innerHTML='<i></i><b>'+c.tag+'</b><span>'+c.at+'</span>';b.setAttribute('aria-label',c.tag+', '+c.name+', at '+c.at);b.onclick=()=>pick(i,true);$('trail').append(b)});
 function pick(i,go){n=i;t=0;const c=clips[i];[...$('trail').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
- $('cap').textContent=c.tag.toUpperCase();$('ttl').textContent=c.name;$('sub').textContent='Cut from '+c.at+' in a 3 h 42 min stream';
+ $('cap').textContent=c.tag.toUpperCase();$('ttl').textContent=c.name;$('sub').textContent='Saved as 2026-12-24 '+c.tag+' '+c.at.replace(':','-');
  rows=c.foes.map(f=>{const d=document.createElement('div');d.innerHTML='<b>'+ME+'</b><svg viewBox="0 0 44 18" aria-hidden="true"><path d="M0 4h44v5H22l-4 9h-6l2-9H0z"/></svg><em>'+f+'</em>';d.hidden=true;$('feed').prepend(d);return d});
  $('feed').replaceChildren(...rows.slice().reverse());if(go)set(true);if(!playing)t=len()-.9;draw()}
 function set(p){if(p&&t>=len()-.9)t=0;playing=p;$('play').setAttribute('aria-label',p?'Pause':'Play');$('pp').setAttribute('d',p?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 3l14 9-14 9z');cancelAnimationFrame(raf);last=0;if(p&&seen)raf=requestAnimationFrame(tick)}
