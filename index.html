@@ -93,7 +93,6 @@ p{margin:0;max-width:60ch}img{max-width:100%;height:auto;display:block}a{color:i
 .feed{position:absolute;inset:17.4% 4% auto;display:grid;gap:3px;justify-items:center;font:600 12px/1 Barlow,sans-serif}
 .feed div{display:flex;align-items:center;gap:7px;padding:5px 8px;background:#0b1015d9}
 .feed [hidden]{display:none}.feed b{color:#6bc4ff;font-weight:600}.feed em{color:#ffa566;font-style:normal}.feed svg{width:22px;height:9px;fill:#fff}
-.slow{position:absolute;inset:auto 0 12.4%;text-align:center;font:600 14px/1 Barlow,sans-serif;opacity:0}
 .bar{position:absolute;inset:auto 14px 14px;height:5px;border-radius:3px;background:#ffffff40;overflow:hidden}.bar div{height:100%;background:var(--blue);transform-origin:0 0;transform:scaleX(0)}
 .phone p{font-size:14px;text-align:center;margin-top:10px;color:#c3d3dc}
 @media(max-width:820px){#clips .in{grid-template-columns:minmax(0,1fr);justify-items:stretch}#clips .in>div:first-child{display:contents}.phone{width:min(58vw,230px);margin:18px auto 0;order:1}.now{order:2;justify-self:center;margin-top:18px}.feed{font-size:9.5px}.cap{font-size:34px}.trail{padding:0;margin-top:14px}.trail b{width:54px;font-size:16px;padding-left:8px}}
@@ -123,7 +122,7 @@ p{margin:0;max-width:60ch}img{max-width:100%;height:auto;display:block}a{color:i
       <g stroke="#fff" stroke-width="2"><path d="M135 160v11M135 189v11M115 180h11M144 180h11"/></g>
       <path id="hit" stroke="#ff5a4a" stroke-width="3" opacity="0" d="M119 164l8 8M151 164l-8 8M119 196l8-8M151 196l-8-8"/>
     </svg>
-    <div class="cap" id="cap"></div><div class="feed" id="feed"></div><div class="slow" id="slow">Slow-mo</div><div class="bar"><div id="bar"></div></div>
+    <div class="cap" id="cap"></div><div class="feed" id="feed"></div><div class="bar"><div id="bar"></div></div>
   </div><p>Drawn sample, not real gameplay.</p></div>
 </div></section>
 
@@ -156,7 +155,7 @@ p{margin:0;max-width:60ch}img{max-width:100%;height:auto;display:block}a{color:i
     <li><div class="v" aria-hidden="true"><div class="k on"><span><b>YourName</b><svg viewBox="0 0 44 18" aria-hidden="true"><path d="M0 4h44v5H22l-4 9h-6l2-9H0z"/></svg><em>Tinderbox</em></span><i>Yours</i></div><div class="k"><span><b>Vantor</b><svg viewBox="0 0 44 18" aria-hidden="true"><path d="M0 4h44v5H22l-4 9h-6l2-9H0z"/></svg><em>Mudlark</em></span><i>Skipped</i></div><div class="k"><span><b>OxbowJim</b><svg viewBox="0 0 44 18" aria-hidden="true"><path d="M0 4h44v5H22l-4 9h-6l2-9H0z"/></svg><em>YourName</em></span><i>Skipped</i></div></div><h3>2. He reads the killfeed</h3><p>He checks the corner of the screen the whole way through. Your name on the left means you got the kill. Your deaths and your teammates’ kills get skipped.</p></li>
     <li><div class="v" aria-hidden="true"><div class="grp"><span>8:31:15</span><span>8:31:19</span><span>8:31:33</span></div><small>Three kills, 18 seconds, one clip</small></div><h3>3. He groups the kills</h3><p>Kills within 20 seconds of each other become one clip, up to an ace. A kill on its own still gets its own clip.</p></li>
     <li><div class="v" aria-hidden="true"><div class="seg"><span style="flex:8">Kills 1 and 2</span><s style="flex:6">Walking</s><span style="flex:5">Kill 3</span></div><small>The dashed part gets removed</small></div><h3>4. He cuts the waiting</h3><p>The clip opens about two seconds before the first kill and ends right after the last. If you spent more than 8 seconds walking between kills, that part goes.</p></li>
-    <li><div class="v" aria-hidden="true"><div class="wide"><svg viewBox="0 0 26 26"><path d="M13 0v9M13 17v9M0 13h9M17 13h9"/></svg></div></div><h3>5. He fits it to a phone</h3><p>He crops to a tall video around your crosshair and enlarges the killfeed. Each kill gets a small zoom, and the last one plays in slow motion.</p></li>
+    <li><div class="v" aria-hidden="true"><div class="wide"><svg viewBox="0 0 26 26"><path d="M13 0v9M13 17v9M0 13h9M17 13h9"/></svg></div></div><h3>5. He fits it to a phone</h3><p>He crops to a tall video around your crosshair and enlarges the killfeed. Each kill gets a small zoom.</p></li>
     <li><div class="v" aria-hidden="true"><div class="f">2026-12-24 2K 7-52 PM</div><div class="f on">2026-12-24 3K 8-31 PM</div><div class="f">2026-12-24 4K 9-24 PM</div></div><h3>6. You pick and post</h3><p>Every clip lands in one folder, named by date, kill count and the time it happened. Watch them, keep the good ones and post them where you like.</p></li>
   </ol>
 </div></section>
@@ -235,14 +234,14 @@ function pick(i,go){n=i;t=0;const c=clips[i];[...$('trail').children].forEach((b
  rows=c.foes.map(f=>{const d=document.createElement('div');d.innerHTML='<b>'+ME+'</b><svg viewBox="0 0 44 18" aria-hidden="true"><path d="M0 4h44v5H22l-4 9h-6l2-9H0z"/></svg><em>'+f+'</em>';d.hidden=true;$('feed').prepend(d);return d});
  $('feed').replaceChildren(...rows.slice().reverse());if(go)set(true);if(!playing)t=len()-.9;draw()}
 function set(p){if(p&&t>=len()-.9)t=0;playing=p;$('play').setAttribute('aria-label',p?'Pause':'Play');$('pp').setAttribute('d',p?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 3l14 9-14 9z');cancelAnimationFrame(raf);last=0;if(p&&seen)raf=requestAnimationFrame(tick)}
-function tick(now){const dt=last?Math.min(.05,(now-last)/1e3):0;last=now;const k=t-kill(clips[n].foes.length-1);t+=dt*(k>-.12&&k<.45?.3:1);
+function tick(now){const dt=last?Math.min(.05,(now-last)/1e3):0;last=now;t+=dt;
  if(t>=len())pick(n);draw();raf=requestAnimationFrame(tick)}
 function draw(){const m=clips[n].foes.length;let i=0;while(i<m-1&&t>kill(i)+.45)i++;
  const from=i?X[i-1]:X[0]+46,p=ease((t-(i?kill(i-1)+.45:0))/(i?.5:.75)),x=from+(X[i]-from)*p,d=t-kill(i),z=1.04+(d>0&&d<.5?.09*(1-d/.5):0),kick=d>=0&&d<.16?1-d/.16:0;
  $('cam').setAttribute('transform','translate(135 180) scale('+z.toFixed(3)+') translate('+(-x).toFixed(1)+' '+(-180+Math.sin(t*3)*1.2).toFixed(1)+')');
  const fall=ease(d/.35);$('foe').setAttribute('transform','translate('+(X[i]+fall*12)+' '+(196+fall*42)+') rotate('+fall*74+') scale(.92)');$('foe').setAttribute('opacity',d>.42?0:1);
  $('fl').setAttribute('opacity',kick>.3?1:0);$('gun').setAttribute('transform','translate('+kick*7+' '+kick*9+')');$('hit').setAttribute('opacity',d>=0&&d<.3?1:0);
- rows.forEach((r,j)=>r.hidden=t<kill(j));$('slow').style.opacity=i===m-1&&d>-.12&&d<.45?1:0;$('bar').style.transform='scaleX('+Math.min(1,t/len())+')'}
+ rows.forEach((r,j)=>r.hidden=t<kill(j));$('bar').style.transform='scaleX('+Math.min(1,t/len())+')'}
 $('play').onclick=()=>set(!playing);
 new IntersectionObserver(e=>{seen=e[0].isIntersecting;if(playing)set(true)},{threshold:.35}).observe($('scr'));
 pick(2);set(playing);

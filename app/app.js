@@ -1,0 +1,164 @@
+import { open, findKills, group, cut, label, namesSeen } from './engine.js';
+
+const $ = i => document.getElementById(i), pad = n => String(n).padStart(2, '0');
+const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };
+let file = null, video = null, stopper = null, clips = [], practice = false, urls = [], savedAll = true;
+$('me').value = store.get('clipsquire-name');
+
+// ---------- choosing a recording ----------
+const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
+function choose(f) {
+  if (!f) return;
+  file = f; video = null; practice = false; tell('');
+  $('drop').classList.add('has'); $('fname').textContent = f.name; $('fsub').textContent = size(f.size) + '. Click to choose a different one';
+  // OBS puts the start time in the file name
+  const m = f.name.match(/(20\d\d)-(\d\d)-(\d\d)[ _T](\d\d)[-:.](\d\d)/);
+  $('when').value = m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}` : '';
+}
+$('file').onchange = e => choose(e.target.files[0]);
+addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
+addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); if (!stopper && !$('ready').hidden) choose(e.dataTransfer.files[0]); });
+
+function tell(text, names = []) {
+  const s = $('say'); s.hidden = !text; s.textContent = text;
+  if (!names.length) return;
+  const d = document.createElement('div'); d.className = 'names';
+  for (const n of names) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = n; b.onclick = () => { $('me').value = n; run(); }; d.append(b); }
+  s.append(d);
+}
+
+// ---------- times ----------
+const into = t => { t = Math.max(0, Math.floor(t)); const h = t / 3600 | 0, m = (t / 60 | 0) % 60; return (h ? h + ':' + pad(m) : m) + ':' + pad(t % 60); };
+function at(t) {
+  const start = $('when').value && !practice ? new Date($('when').value) : null;
+  if (!start || isNaN(start)) return { show: into(t) + ' into the stream', file: into(t).replaceAll(':', '-') };
+  const d = new Date(+start + t * 1000), clock = `${d.getHours() % 12 || 12}:${pad(d.getMinutes())} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
+  return { show: clock, date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, file: clock.replace(':', '-') };
+}
+const fileName = c => { const a = at(c.run[0].t - video.start); return `${a.date ? a.date + ' ' : ''}${label(c.run.length)}${a.date ? ' ' : ' at '}${a.file}.mp4`; };
+
+// ---------- the road ----------
+const move = p => { $('path').style.setProperty('--p', p); document.title = p > 0 && p < 1 ? Math.round(p * 100) + '% | ClipSquire' : 'Make clips | ClipSquire'; };
+function plant(k) {
+  const f = document.createElement('div'), n = $('path').querySelectorAll('.flag').length;
+  f.className = 'flag'; f.style.left = (k.t - video.start) / (video.end - video.start) * 100 + '%'; f.style.setProperty('--h', 80 + n % 4 * 15 + 'px'); f.append(document.createElement('b')); $('path').append(f); k.flag = f;
+}
+const clear = () => { $('path').querySelectorAll('.flag').forEach(f => f.remove()); move(0); };
+
+// ---------- working ----------
+function show(state) {
+  $('ready').hidden = state !== 'ready'; $('live').hidden = state === 'ready'; $('fig').hidden = state !== 'reading'; $('stop').hidden = state === 'done';
+  $('road').classList.toggle('walking', state === 'reading');
+}
+const left = s => s < 50 ? 'less than a minute left' : `about ${Math.round(s / 60) || 1} minute${Math.round(s / 60) > 1 ? 's' : ''} left`;
+
+async function run() {
+  if (stopper) return;
+  const me = practice ? 'YourName' : $('me').value.trim();
+  if (!file) return tell('Choose a recording first.');
+  if (me.replace(/[^a-z0-9]/gi, '').length < 3) { tell('Type your name the way the killfeed shows it.'); return $('me').focus(); }
+  if (!window.VideoEncoder || !window.VideoDecoder || !window.OffscreenCanvas) return tell('This browser can’t cut video. Open this page in Chrome or Edge on a computer.');
+  if (!practice) store.set('clipsquire-name', me);
+  tell(''); wipe(); clear(); show('reading');
+  $('head').textContent = 'Reading the killfeed'; $('stat').textContent = 'Getting ready. The first time takes a moment.'; $('last').textContent = '';
+  $('head').focus({ preventScroll: true }); scrollTo({ top: 0 });
+  const s = stopper = new AbortController(); let lock;
+  const wake = async () => { if (document.visibilityState === 'visible') lock = await navigator.wakeLock?.request('screen').catch(() => null); };
+  wake(); document.addEventListener('visibilitychange', wake);
+  try {
+    if (!video) video = await open(file);
+    const eye = $('eye'), g = eye.getContext('2d'); eye.width = video.feed.width; eye.height = video.feed.height;
+    let n = 0, t0 = 0, drawn = 0;
+    const len = video.end - video.start;
+    const kills = await findKills(video, me, e => {
+      if (e.frame && performance.now() - drawn > 120) { drawn = performance.now(); g.drawImage(e.frame, 0, 0); }
+      if (e.dropped) { e.dropped.flag?.remove(); n--; }
+      if (e.at === undefined) return;
+      t0 ||= performance.now();
+      for (const k of e.found) { plant(k); n++; $('last').textContent = `You got ${k.victim}, ${at(k.t - video.start).show}`; }
+      const p = Math.min(1, (e.at - video.start) / len), gone = (performance.now() - t0) / 1000; move(p);
+      $('stat').textContent = p > .97 ? `${count(n, 'kill')} found. Checking the exact moments.` : `${into(e.at - video.start)} of ${into(len)}, ${count(n, 'kill')} so far${gone > 5 ? ', ' + left(gone / p * (1 - p)) : ''}`;
+    }, s.signal);
+    if (!kills.length) {
+      const names = namesSeen(video); show('ready'); clear();
+      return tell(names.length ? `He didn’t find any kills by ${me}. These names showed up in the killfeed. Is one of them you?` : 'He couldn’t find a killfeed in this recording. It should be in the top right corner of the screen.', names);
+    }
+    move(1);
+    clips = group(kills).map(run => ({ run }));
+    cards(); savedAll = false;
+    $('head').textContent = 'Cutting your clips'; show('cutting'); $('clips').hidden = false;
+    $('all').disabled = true; $('ctitle').textContent = count(clips.length, 'clip') + ' from ' + count(kills.length, 'kill'); $('clips').scrollIntoView();
+    let made = 0;
+    for (const c of clips) {
+      $('stat').textContent = $('csub').textContent = `Cutting clip ${clips.indexOf(c) + 1} of ${clips.length}. You can watch each one as soon as it’s ready.`;
+      try { const r = await cut(video, c.run, p => c.bar.value = p, s.signal); done(c, r); made++; }
+      catch (e) { if (e.name === 'AbortError') throw e; console.error(e); c.q.textContent = 'This one didn’t save. ' + e.message; }
+    }
+    finish(made);
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      const made = clips.filter(c => c.blob).length;
+      if (made) { clips.filter(c => !c.blob).forEach(c => c.el.remove()); finish(made); } else { wipe(); clear(); show('ready'); tell('Stopped. Your recording is still selected.'); }
+    } else { console.error(e); wipe(); clear(); show('ready'); tell(e.message || 'Something went wrong. Reload the page and try again.'); }
+  } finally { stopper = null; document.removeEventListener('visibilitychange', wake); lock?.release().catch(() => {}); }
+}
+const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+// ---------- clips ----------
+function wipe() { urls.forEach(URL.revokeObjectURL); urls = []; clips = []; savedAll = true; $('grid').replaceChildren(); $('clips').hidden = true; }
+function cards() {
+  for (const c of clips) {
+    const li = c.el = document.createElement('li');
+    li.innerHTML = '<div class="pic"><div class="q"><b></b><progress max="1" value="0" aria-label="Cutting"></progress></div></div><h3></h3><p></p>';
+    c.q = li.querySelector('.q'); c.bar = li.querySelector('progress'); li.querySelector('b').textContent = label(c.run.length);
+    li.querySelector('h3').textContent = `${label(c.run.length)}, ${at(c.run[0].t - video.start).show}`;
+    li.querySelector('p').textContent = c.run.map(k => k.victim).join(', ');
+    $('grid').append(li);
+  }
+}
+function done(c, { blob }) {
+  c.blob = blob; const v = document.createElement('video'), b = document.createElement('button');
+  v.src = URL.createObjectURL(blob); urls.push(v.src); v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('aria-label', c.el.querySelector('h3').textContent);
+  v.onplay = () => document.querySelectorAll('video').forEach(o => o !== v && o.pause());
+  c.q.replaceWith(v); b.className = 'btn'; b.type = 'button'; b.textContent = 'Save clip';
+  b.onclick = () => { const a = document.createElement('a'); a.href = v.src; a.download = fileName(c); a.click(); saved(c, b); };
+  c.btn = b; c.el.append(b);
+}
+function saved(c) { c.saved = true; c.btn.textContent = 'Save again'; savedAll = clips.every(c => c.saved || !c.blob); }
+function finish(made) {
+  show('done'); $('head').textContent = made ? 'Your clips are ready' : 'He couldn’t save these clips'; $('stat').textContent = made ? 'Watch them below and save the good ones.' : 'Update your browser, or try Chrome or Edge on a computer.'; $('last').textContent = '';
+  $('csub').textContent = made ? 'Watch them, then save the ones you want to post.' : ''; $('all').disabled = !made; $('ctitle').textContent = count(made, 'clip') + (made === 1 ? ' is' : ' are') + ' ready';
+}
+$('all').onclick = async () => {
+  const ready = clips.filter(c => c.blob);
+  if (window.showDirectoryPicker) {
+    let dir; try { dir = await showDirectoryPicker({ mode: 'readwrite', startIn: 'videos', id: 'clips' }); } catch { return; }
+    $('all').disabled = true;
+    try {
+      const used = new Set();
+      for (const c of ready) {
+        let n = fileName(c); for (let i = 2; used.has(n); i++) n = fileName(c).replace('.mp4', ` ${i}.mp4`); used.add(n);
+        const w = await (await dir.getFileHandle(n, { create: true })).createWritable(); await w.write(c.blob); await w.close(); saved(c);
+      }
+      $('csub').textContent = `${count(ready.length, 'clip')} saved in ${dir.name}.`;
+    } catch (e) { $('csub').textContent = 'Those didn’t save. Pick a different folder, or save them one at a time.'; }
+    $('all').disabled = false;
+  } else for (const c of ready) { c.btn.click(); await new Promise(r => setTimeout(r, 400)); }
+};
+$('again').onclick = () => {
+  if (stopper || (!savedAll && !confirm('Some clips aren’t saved yet. Clear them anyway?'))) return;
+  wipe(); clear(); show('ready'); tell(''); file = video = null; practice = false; $('file').value = ''; $('when').value = '';
+  $('drop').classList.remove('has'); $('fname').textContent = 'Drop your recording here'; $('fsub').textContent = 'or click to choose the file'; scrollTo({ top: 0 });
+};
+$('stop').onclick = () => stopper?.abort();
+$('form').onsubmit = e => { e.preventDefault(); run(); };
+$('try').onclick = async () => {
+  $('try').disabled = true; tell('Getting the practice recording.');
+  try {
+    const r = await fetch('sample.mp4'); if (!r.ok) throw 0;
+    choose(new File([await r.blob()], 'Practice recording.mp4')); practice = true; await run();
+  } catch { tell('The practice recording didn’t load. Check your connection and try again.'); }
+  $('try').disabled = false;
+};
+addEventListener('beforeunload', e => { if (stopper || !savedAll) e.preventDefault(); });
