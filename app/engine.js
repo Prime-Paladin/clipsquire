@@ -174,11 +174,17 @@ export async function findKills(v, me, on, signal) {
         vote(k, row.victim);
         // rows slide in, so use where this one comes to rest
         first ||= { t: f.timestamp };
-        first.rows = row.box; first.rest = f.timestamp - first.t;
+        first.rows = row.box; first.rest = f.timestamp - first.t; first.pic = await createImageBitmap(f.canvas);
         if (first.rest > .42) break;
       }
     }
-    if (first && seen + k.seen > 2) sure.push({ ...k, ...first }); else on({ dropped: k });
+    if (!first || seen + k.seen < 3 || sure.some(s => Math.abs(s.t - first.t) < SETTINGS.same && alike(s.victim, k.victim) >= .6)) { on({ dropped: k }); continue; }
+    // read the row once more, enlarged, for the spelling and a snug fit
+    const { pic, ...found } = first, [l, u, r, d] = found.rows, h = d - u, z = 60 / h, x = Math.max(0, l - h * 1.5), y = Math.max(0, u - h * .5);
+    const w = Math.min(pic.width - x, r - l + h * 3), tall = Math.min(pic.height - y, h * 2);
+    const near = myKills(await readers.read(await createImageBitmap(pic, x, y, w, tall, { resizeWidth: Math.round(w * z), resizeHeight: Math.round(tall * z), resizeQuality: 'high' })), me).find(m => alike(m.victim, k.victim) >= .5);
+    if (near) { k.victim = near.victim; found.rows = near.box.map((n, i) => n / z + (i % 2 ? y : x)); }
+    sure.push({ ...k, ...found });
   }
   return sure.sort((a, b) => a.t - b.t);
 }
