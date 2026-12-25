@@ -1,4 +1,4 @@
-import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=8';
+import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=9';
 
 const $ = i => document.getElementById(i), pad = n => String(n).padStart(2, '0');
 const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };

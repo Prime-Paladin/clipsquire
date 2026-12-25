@@ -240,20 +240,27 @@ const punch = d => d < 0 || d > 1 ? 0 : d < .08 ? smooth(d / .08) : (1 - smooth(
 
 let art;
 const picture = async f => createImageBitmap(await (await fetch(new URL('../img/' + f, import.meta.url))).blob());
-const getArt = () => art ||= Promise.all([picture('squire.webp'), picture('wordmark.webp')]).catch(e => { art = null; throw e; });
+const getArt = () => art ||= Promise.all([picture('closeup.webp'), picture('wordmark.webp')]).catch(e => { art = null; throw e; });
 
-/** The closing card, drawn once. */
+/** The closing card: black, with the squire in a gold ring, then the name and address. Returns a function that draws it at a time. */
 async function closing() {
-  const [squire, mark] = await getArt(), c = new OffscreenCanvas(W, H), g = c.getContext('2d', { alpha: false });
+  const [squire, mark] = await getArt(), D = 660, R = D / 2, ring = new OffscreenCanvas(D, D), g = ring.getContext('2d');
   g.imageSmoothingQuality = 'high';
-  const sky = g.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#10283b'); sky.addColorStop(.6, '#1f5070'); sky.addColorStop(1, '#4d8ea6'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
-  const hill = (color, y, bend) => { g.fillStyle = color; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(W / 2, y + bend, W, y); g.lineTo(W, H); g.lineTo(0, H); g.fill(); };
-  hill('#1f4a5f', 1230, -150); hill('#c99a55', 1330, -50); hill('#a87838', 1440, -40);
-  g.drawImage(squire, (W - 660) / 2, 1345 - 742, 660, 742);
-  g.drawImage(mark, (W - 720) / 2, 330, 720, 720 * mark.height / mark.width);
-  g.textAlign = 'center'; g.fillStyle = '#1b1a1d'; g.font = '800 92px Barlow'; g.fillText('clipsquire.com', W / 2, 1530);
-  return c;
+  g.save(); g.beginPath(); g.arc(R, R, R - 8, 0, 7); g.clip();
+  const sky = g.createLinearGradient(0, 0, 0, D);
+  sky.addColorStop(0, '#1f5070'); sky.addColorStop(1, '#6fb0c8'); g.fillStyle = sky; g.fillRect(0, 0, D, D);
+  const w = 610; g.drawImage(squire, (D - w) / 2, 74, w, w * squire.height / squire.width);
+  g.restore();
+  g.lineWidth = 14; g.strokeStyle = '#e0a92a'; g.beginPath(); g.arc(R, R, R - 8, 0, 7); g.stroke();
+  return (g, t) => {
+    g.globalAlpha = smooth(t / BLEND); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    const p = clamp((t - .2) / .5), q = p - 1, pop = 1 + 2.2 * q ** 3 + 1.2 * q ** 2, z = .7 + .3 * pop; // grows a touch past full size, then settles
+    g.globalAlpha = smooth((t - .2) / .25); g.drawImage(ring, W / 2 - R * z, 800 - R * z, D * z, D * z);
+    const a = out3((t - .5) / .45), up = (1 - a) * 28, mw = 600;
+    g.globalAlpha = a; g.drawImage(mark, (W - mw) / 2, 1190 + up, mw, mw * mark.height / mark.width);
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff'; g.font = '800 68px Barlow'; g.fillText('clipsquire.com', W / 2, 1460 + up);
+    g.globalAlpha = 1;
+  };
 }
 
 /** Makes one clip and returns it as a video file. */
@@ -268,7 +275,7 @@ export async function cut(v, run, on, signal) {
   });
   const length = len + END, total = Math.floor(length * fps);
   await document.fonts.load('800 120px Barlow');
-  const card = await closing();
+  const ending = await closing();
 
   const make = (w, h, alpha) => { const c = new OffscreenCanvas(w, h), g = c.getContext('2d', { alpha }); g.imageSmoothingQuality = 'high'; return [c, g]; };
   const [c, g] = make(W, H, false), [tiny, tg] = make(18, 32, false), [mid, mg] = make(108, 192, false);
@@ -337,10 +344,7 @@ export async function cut(v, run, on, signal) {
         if (glow) { g.globalAlpha = glow; g.fillStyle = '#ffe2a0'; g.beginPath(); g.roundRect(x, y, r.p.width, r.p.height, 10); g.fill(); }
         g.globalAlpha = 1;
       });
-      if (t >= len) { // the closing card melts in and settles
-        const p = clamp((t - len) / BLEND), z = 1 + .07 * (1 - out3((t - len) / .9));
-        g.globalAlpha = smooth(p); g.drawImage(card, (W - W * z) / 2, (H - H * z) / 2, W * z, H * z); g.globalAlpha = 1;
-      }
+      if (t >= len) ending(g, t - len);
       await pic.add(t, 1 / fps);
       if (i % 15 === 0) on?.(i / total);
     }
