@@ -13,7 +13,7 @@ function choose(f) {
   $('drop').classList.add('has'); $('fname').textContent = f.name; $('fsub').textContent = size(f.size) + '. Click to choose a different one';
   // OBS puts the start time in the file name
   const m = f.name.match(/(20\d\d)-(\d\d)-(\d\d)[ _T](\d\d)[-:.](\d\d)/);
-  $('when').value = m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}` : '';
+  if (m) $('when').value = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
 }
 $('file').onchange = e => choose(e.target.files[0]);
 addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
@@ -48,7 +48,7 @@ const clear = () => { $('path').querySelectorAll('.flag').forEach(f => f.remove(
 
 // ---------- working ----------
 function show(state) {
-  $('ready').hidden = state !== 'ready'; $('live').hidden = state === 'ready'; $('fig').hidden = state !== 'reading'; $('stop').hidden = state === 'done';
+  $('ready').hidden = state !== 'ready'; $('live').hidden = state === 'ready'; $('fig').hidden = state !== 'reading'; $('stop').hidden = state === 'done'; $('again').hidden = state !== 'done';
   $('road').classList.toggle('walking', state === 'reading');
 }
 const left = s => s < 50 ? 'less than a minute left' : `about ${Math.round(s / 60) || 1} minute${Math.round(s / 60) > 1 ? 's' : ''} left`;
