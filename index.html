@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>ClipSquire: your Twitch kills, already clipped</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Stream like always. ClipSquire goes through the recording, finds your kills and cuts them into vertical clips. Ask for early access.">
+<meta name="description" content="Stream like always. ClipSquire goes through the recording, finds your kills and cuts them into vertical clips, right in your browser.">
 <meta property="og:title" content="ClipSquire: You fight. He films.">
 <meta property="og:description" content="A squire for your stream. He finds your best kills and cuts the clips.">
 <meta property="og:image" content="https://clipsquire.com/img/share.png?v=3">
@@ -39,6 +39,7 @@ p{margin:0;max-width:60ch}img{max-width:100%;height:auto;display:block}a{color:i
 .say h1{font-size:clamp(58px,10.5vw,124px);line-height:.88;letter-spacing:-.01em}
 .say p{font-size:clamp(18px,2vw,21px);max-width:40ch;margin:18px 0 24px}
 .say small{display:block;font-size:15px;margin-top:14px;max-width:40ch}
+.cta{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}.cta a:not(.btn){font-weight:600;min-height:44px;display:inline-flex;align-items:center;text-underline-offset:6px}
 .land{position:absolute;inset:auto 0 0;width:100%;height:58%;z-index:1;overflow:visible}
 .walk{position:absolute;z-index:2;right:max(5vw,18px,50% - 580px);bottom:7%;width:clamp(240px,40vw,500px);animation:in 2.2s cubic-bezier(.2,.7,.3,1) both}
 .walk img{animation:step .6s ease-in-out 4;transform-origin:60% 100%}
@@ -46,12 +47,12 @@ p{margin:0;max-width:60ch}img{max-width:100%;height:auto;display:block}a{color:i
 @media(min-width:761px){.say{padding-bottom:max(7vw,88px)}.say p{max-width:min(40ch,41vw)}}
 @media(max-width:760px){.hero{min-height:0;padding-bottom:min(92vw,430px)}.walk{right:50%;translate:50% 0;bottom:20px;width:min(78vw,350px);animation:none}.land{height:min(120vw,540px)}.top a.x:not(.btn){display:none}}
 </style>
-<nav class="top" aria-label="Main"><a class="logo" href="#top"><img src="img/wordmark.webp" alt="ClipSquire" width="157" height="46"></a><a class="x" href="#clips">Clips</a><a class="x" href="#how">How it works</a><a class="x" href="#ask">Questions</a><a class="btn" href="#join">Get early access</a></nav>
+<nav class="top" aria-label="Main"><a class="logo" href="#top"><img src="img/wordmark.webp" alt="ClipSquire" width="157" height="46"></a><a class="x" href="#clips">Clips</a><a class="x" href="#how">How it works</a><a class="x" href="#ask">Questions</a><a class="btn" href="app/">Make clips</a></nav>
 <header class="hero" id="top">
   <div class="say">
     <h1>You fight.<br>He films.</h1>
     <p>ClipSquire goes through your Twitch stream, finds your kills and cuts them into vertical clips. All you do is play.</p>
-    <a class="btn" href="#clips">Watch him work</a>
+    <div class="cta"><a class="btn" href="app/">Make clips</a><a href="#clips">Watch him work</a></div>
     <small>Rainbow Six Siege first. More games to come.</small>
   </div>
   <svg class="land" viewBox="0 0 1440 560" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
@@ -151,12 +152,12 @@ p{margin:0;max-width:60ch}img{max-width:100%;height:auto;display:block}a{color:i
   <h2>His job starts when yours ends</h2>
   <p>Here’s what happens to one 3K, from your stream to your phone.</p>
   <ol>
-    <li><div class="v" aria-hidden="true"><div class="r"><span class="live">Live</span><span>3 h 42 min</span></div><div class="tl"></div><div class="r"><small>7:00 PM</small><small>10:42 PM</small></div></div><h3>1. You stream</h3><p>Play like you always do, with the killfeed on screen. When you’re done, he gets the recording of the whole stream.</p></li>
+    <li><div class="v" aria-hidden="true"><div class="r"><span class="live">Live</span><span>3 h 42 min</span></div><div class="tl"></div><div class="r"><small>7:00 PM</small><small>10:42 PM</small></div></div><h3>1. You stream</h3><p>Play like you always do, with the killfeed on screen. When you’re done, download the recording from Twitch and give it to him.</p></li>
     <li><div class="v" aria-hidden="true"><div class="k on"><span><b>YourName</b><svg viewBox="0 0 44 18" aria-hidden="true"><path d="M0 4h44v5H22l-4 9h-6l2-9H0z"/></svg><em>Tinderbox</em></span><i>Yours</i></div><div class="k"><span><b>Vantor</b><svg viewBox="0 0 44 18" aria-hidden="true"><path d="M0 4h44v5H22l-4 9h-6l2-9H0z"/></svg><em>Mudlark</em></span><i>Skipped</i></div><div class="k"><span><b>OxbowJim</b><svg viewBox="0 0 44 18" aria-hidden="true"><path d="M0 4h44v5H22l-4 9h-6l2-9H0z"/></svg><em>YourName</em></span><i>Skipped</i></div></div><h3>2. He reads the killfeed</h3><p>He checks the corner of the screen the whole way through. Your name on the left means you got the kill. Your deaths and your teammates’ kills get skipped.</p></li>
     <li><div class="v" aria-hidden="true"><div class="grp"><span>8:31:15</span><span>8:31:19</span><span>8:31:33</span></div><small>Three kills, 18 seconds, one clip</small></div><h3>3. He groups the kills</h3><p>Kills within 20 seconds of each other become one clip, up to an ace. A kill on its own still gets its own clip.</p></li>
     <li><div class="v" aria-hidden="true"><div class="seg"><span style="flex:8">Kills 1 and 2</span><s style="flex:6">Walking</s><span style="flex:5">Kill 3</span></div><small>The dashed part gets removed</small></div><h3>4. He cuts the waiting</h3><p>The clip opens about two seconds before the first kill and ends right after the last. If you spent more than 8 seconds walking between kills, that part goes.</p></li>
     <li><div class="v" aria-hidden="true"><div class="wide"><svg viewBox="0 0 26 26"><path d="M13 0v9M13 17v9M0 13h9M17 13h9"/></svg></div></div><h3>5. He fits it to a phone</h3><p>He crops to a tall video around your crosshair and enlarges the killfeed. Each kill gets a small zoom.</p></li>
-    <li><div class="v" aria-hidden="true"><div class="f">2026-12-24 2K 7-52 PM</div><div class="f on">2026-12-24 3K 8-31 PM</div><div class="f">2026-12-24 4K 9-24 PM</div></div><h3>6. You pick and post</h3><p>Every clip lands in one folder, named by date, kill count and the time it happened. Watch them, keep the good ones and post them where you like.</p></li>
+    <li><div class="v" aria-hidden="true"><div class="f">2026-12-24 2K 7-52 PM</div><div class="f on">2026-12-24 3K 8-31 PM</div><div class="f">2026-12-24 4K 9-24 PM</div></div><h3>6. You pick and post</h3><p>Your clips show up on the page as he finishes them. Watch them, save the good ones and post them where you like.</p></li>
   </ol>
 </div></section>
 
@@ -175,7 +176,7 @@ p{margin:0;max-width:60ch}img{max-width:100%;height:auto;display:block}a{color:i
       <div><dt>Every kill gets clipped</dt><dd>If the killfeed shows your name getting the kill, you get the clip.</dd></div>
       <div><dt>You can post them right away</dt><dd>They’re already vertical, with the kill count at the top.</dd></div>
     </dl>
-    <a class="btn" href="#join">Get early access</a></div>
+    <a class="btn" href="app/">Make clips</a></div>
   <img src="img/closeup.webp?v=3" width="921" height="860" loading="lazy" alt="Close-up of the squire grinning under his helm">
 </div></section>
 
@@ -189,17 +190,19 @@ p{margin:0;max-width:60ch}img{max-width:100%;height:auto;display:block}a{color:i
 <section class="band" id="ask"><div class="in">
   <h2>Questions at the gate</h2>
   <div>
-    <details open><summary>Can I use it today?</summary><p>Not yet. He’s in testing right now. Ask for early access and we’ll email you when you can try him.</p></details>
+    <details open><summary>Can I use it today?</summary><p>Yes. This is an early version, so he may miss a kill now and then. You’ll need Chrome or Edge on a computer and a recording of your stream.</p></details>
+    <details><summary>Does my recording get uploaded?</summary><p>No. Your browser does all the work, so the video stays on your computer.</p></details>
     <details><summary>Do I need a big channel?</summary><p>No. If your stream shows the killfeed, he has what he needs.</p></details>
     <details><summary>Which games does it work with?</summary><p>Rainbow Six Siege first. Other games come after that works well.</p></details>
     <details><summary>Will he post the clips for me?</summary><p>Not in the first version. You get finished clips to post yourself. Automatic posting is planned for later.</p></details>
-    <details><summary>What will it cost?</summary><p>The price isn’t set yet. You’ll see it before you pay for anything.</p></details>
+    <details><summary>What will it cost?</summary><p>It’s free to use right now. If that changes, you’ll see the price before you pay for anything.</p></details>
   </div>
 </div></section>
 
 <style>
 #join{position:relative;background:linear-gradient(#10283b,#1f5070);text-align:center;padding-bottom:40px}
 #join p{margin:16px auto 26px}
+#join .go{display:flex;width:max-content;margin:0 auto 26px}
 .mail{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:12px;align-items:center}
 .mail a{font-weight:600;font-size:clamp(20px,3vw,28px);min-height:50px;display:inline-flex;align-items:center;text-decoration-color:var(--gold);text-underline-offset:6px}
 #ok{min-height:26px;margin:10px auto 0!important;font-weight:600}
@@ -207,9 +210,11 @@ footer{margin-top:clamp(40px,7vw,84px);display:grid;gap:8px;justify-items:center
 footer img{height:52px;width:auto}footer p{margin:0!important}
 </style>
 <section class="band" id="join">
-  <h2>Get early access</h2>
-  <p>Send us the game you play and a link to your channel. We’ll email you when you can try him.</p>
-  <div class="mail"><a href="mailto:hello@clipsquire.com?subject=Early%20access%20to%20ClipSquire">hello@clipsquire.com</a><button class="btn" id="copy" type="button">Copy address</button></div>
+  <h2>Give him your last stream</h2>
+  <p>Drop in the recording and he’ll cut the clips.</p>
+  <a class="btn go" href="app/">Make clips</a>
+  <p>Did he miss a kill? Tell us what happened.</p>
+  <div class="mail"><a href="mailto:hello@clipsquire.com?subject=ClipSquire">hello@clipsquire.com</a><button class="btn" id="copy" type="button">Copy address</button></div>
   <p id="ok" role="status"></p>
   <footer><img src="img/wordmark.webp" alt="ClipSquire" width="178" height="52"><p>© 2026 ClipSquire. Not affiliated with Twitch or Ubisoft.</p></footer>
 </section>
