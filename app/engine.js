@@ -56,8 +56,12 @@ export function myKills(words, me) {
   return out;
 }
 
-/** Keeps the spelling that was read most often. */
-function vote(k, name) { k.votes[name] = (k.votes[name] || 0) + 1; if (k.votes[name] > (k.votes[k.victim] || 0)) k.victim = name; }
+/** Keeps the spelling that agrees best with every other time the name was read. */
+function vote(k, name) {
+  k.votes[name] = (k.votes[name] || 0) + 1;
+  const all = Object.entries(k.votes), fit = n => all.reduce((s, [o, c]) => s + c * 2 * same(n, o) / (n.length + o.length), 0);
+  k.victim = all.map(([n]) => n).reduce((a, b) => fit(b) > fit(a) + 1e-9 ? b : a);
+}
 
 /** Follows rows from picture to picture so one kill is only counted once. */
 class Tracker {
@@ -265,10 +269,12 @@ export async function cut(v, run, on, signal) {
 
   // your killfeed rows, cut out once they've stopped sliding, with the operator icons on both ends
   const rows = [], still = new mb.CanvasSink(v.video, { poolSize: 1 });
+  const tall = run.map(k => k.rows[3] - k.rows[1]).sort((a, b) => a - b)[run.length >> 1], wide = Math.max(...run.map(k => k.rows[2] - k.rows[0])) + tall * 2.4;
+  const size = Math.min(940 / wide, 78 / tall); // one size for every row in the clip
   for (const [i, k] of run.entries()) {
-    const f = await still.getCanvas(k.t + (k.rest || 0)), [l, u, r, d] = k.rows, h = d - u, x = Math.max(0, v.feed.left + l - h * 1.35), w = Math.min(v.w - x, r - l + h * 2.7);
-    const z = Math.min(920 / w, 76 / h), [p, pg] = make(Math.round(w * z), Math.round(h * z), true);
-    pg.beginPath(); pg.roundRect(0, 0, p.width, p.height, 10); pg.clip(); pg.drawImage(f.canvas, x, v.feed.top + u, w, h, 0, 0, p.width, p.height);
+    const f = await still.getCanvas(k.t + (k.rest || 0)), [l, u, r, d] = k.rows, x = Math.max(0, v.feed.left + l - tall * 1.2), w = Math.min(v.w - x, r - l + tall * 2.4);
+    const [p, pg] = make(Math.round(w * size), Math.round(tall * size), true);
+    pg.beginPath(); pg.roundRect(0, 0, p.width, p.height, 10); pg.clip(); pg.drawImage(f.canvas, x, v.feed.top + (u + d - tall) / 2, w, tall, 0, 0, p.width, p.height);
     rows.push({ p, on: killAt[i] });
   }
   const step = Math.max(...rows.map(r => r.p.height)) + 10, TOP = 196, GAME_Y = TOP + step * run.length + 14, GAME_H = H - GAME_Y;
