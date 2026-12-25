@@ -2,14 +2,14 @@ import { open, findKills, group, cut, label, namesSeen } from './engine.js';
 
 const $ = i => document.getElementById(i), pad = n => String(n).padStart(2, '0');
 const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };
-let file = null, video = null, stopper = null, clips = [], practice = false, urls = [], savedAll = true;
+let file = null, video = null, stopper = null, clips = [], urls = [], savedAll = true;
 $('me').value = store.get('clipsquire-name');
 
 // ---------- choosing a recording ----------
 const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
 function choose(f) {
   if (!f) return;
-  file = f; video = null; practice = false; tell('');
+  file = f; video = null; tell('');
   $('drop').classList.add('has'); $('fname').textContent = f.name; $('fsub').textContent = size(f.size) + '. Click to choose a different one';
   // OBS puts the start time in the file name
   const m = f.name.match(/(20\d\d)-(\d\d)-(\d\d)[ _T](\d\d)[-:.](\d\d)/);
@@ -31,7 +31,7 @@ function tell(text, names = []) {
 // ---------- times ----------
 const into = t => { t = Math.max(0, Math.floor(t)); const h = t / 3600 | 0, m = (t / 60 | 0) % 60; return (h ? h + ':' + pad(m) : m) + ':' + pad(t % 60); };
 function at(t) {
-  const start = $('when').value && !practice ? new Date($('when').value) : null;
+  const start = $('when').value ? new Date($('when').value) : null;
   if (!start || isNaN(start)) return { show: into(t) + ' into the stream', file: into(t).replaceAll(':', '-') };
   const d = new Date(+start + t * 1000), clock = `${d.getHours() % 12 || 12}:${pad(d.getMinutes())} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
   return { show: clock, date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, file: clock.replace(':', '-') };
@@ -55,11 +55,11 @@ const left = s => s < 50 ? 'less than a minute left' : `about ${Math.round(s / 6
 
 async function run() {
   if (stopper) return;
-  const me = practice ? 'YourName' : $('me').value.trim();
+  const me = $('me').value.trim();
   if (!file) return tell('Choose a recording first.');
   if (me.replace(/[^a-z0-9]/gi, '').length < 3) { tell('Type your name the way the killfeed shows it.'); return $('me').focus(); }
   if (!window.VideoEncoder || !window.VideoDecoder || !window.OffscreenCanvas) return tell('This browser can’t cut video. Open this page in Chrome or Edge on a computer.');
-  if (!practice) store.set('clipsquire-name', me);
+  store.set('clipsquire-name', me);
   tell(''); wipe(); clear(); show('reading');
   $('head').textContent = 'Reading the killfeed'; $('stat').textContent = 'Getting ready. The first time takes a moment.'; $('last').textContent = '';
   $('head').focus({ preventScroll: true }); scrollTo({ top: 0 });
@@ -148,17 +148,9 @@ $('all').onclick = async () => {
 };
 $('again').onclick = () => {
   if (stopper || (!savedAll && !confirm('Some clips aren’t saved yet. Clear them anyway?'))) return;
-  wipe(); clear(); show('ready'); tell(''); file = video = null; practice = false; $('file').value = ''; $('when').value = '';
+  wipe(); clear(); show('ready'); tell(''); file = video = null; $('file').value = ''; $('when').value = '';
   $('drop').classList.remove('has'); $('fname').textContent = 'Drop your recording here'; $('fsub').textContent = 'or click to choose the file'; scrollTo({ top: 0 });
 };
 $('stop').onclick = () => stopper?.abort();
 $('form').onsubmit = e => { e.preventDefault(); run(); };
-$('try').onclick = async () => {
-  $('try').disabled = true; tell('Getting the practice recording.');
-  try {
-    const r = await fetch('sample.mp4'); if (!r.ok) throw 0;
-    choose(new File([await r.blob()], 'Practice recording.mp4')); practice = true; await run();
-  } catch { tell('The practice recording didn’t load. Check your connection and try again.'); }
-  $('try').disabled = false;
-};
 addEventListener('beforeunload', e => { if (stopper || !savedAll) e.preventDefault(); });
