@@ -4,7 +4,7 @@ import * as mb from './lib/mediabunny.min.mjs';
 export const SETTINGS = {
   gap: 45,          // kills this many seconds apart share a clip
   before: 3,        // seconds before the first kill
-  after: 1.8,       // seconds after the last kill
+  after: 2.2,       // seconds after the last kill
   wait: 8,          // cut waits between kills longer than this
   same: 8,          // the same row seen again within this many seconds is one kill
   match: .72,       // how close the name has to be
@@ -12,7 +12,8 @@ export const SETTINGS = {
   look: 2,          // look at the killfeed at least this often
 };
 export const label = n => n === 5 ? 'Ace' : n + 'K';
-const W = 1080, H = 1920, GAME_H = 1440, GAME_Y = 300;
+const W = 1080, H = 1920;
+const BLEND = .45, END = 2.4; // seconds one shot melts into the next, and seconds of the closing card
 
 // ---------- names ----------
 
@@ -55,6 +56,9 @@ export function myKills(words, me) {
   return out;
 }
 
+/** Keeps the spelling that was read most often. */
+function vote(k, name) { k.votes[name] = (k.votes[name] || 0) + 1; if (k.votes[name] > (k.votes[k.victim] || 0)) k.victim = name; }
+
 /** Follows rows from picture to picture so one kill is only counted once. */
 class Tracker {
   constructor(me) { this.me = me; this.kills = []; }
@@ -62,8 +66,8 @@ class Tracker {
     const fresh = [];
     for (const { victim, box } of myKills(words, this.me)) {
       const k = this.kills.findLast(k => t - k.last <= SETTINGS.same && alike(victim, k.victim) >= .6);
-      if (k) { k.last = t; k.seen++; if (victim.length > k.victim.length) k.victim = victim; }
-      else { const n = { t, prev, victim, rows: box, last: t, seen: 1 }; this.kills.push(n); fresh.push(n); }
+      if (k) { k.last = t; k.seen++; vote(k, victim); }
+      else { const n = { t, prev, victim, rows: box, last: t, seen: 1, votes: { [victim]: 1 } }; this.kills.push(n); fresh.push(n); }
     }
     return fresh;
   }
@@ -163,8 +167,11 @@ export async function findKills(v, me, on, signal) {
       const row = mine.find(m => alike(m.victim, k.victim) >= .6);
       if (row) {
         seen++;
-        first ||= { t: f.timestamp, rows: row.box };
-        if (seen > 1) break;
+        vote(k, row.victim);
+        // rows slide in, so use where this one comes to rest
+        first ||= { t: f.timestamp };
+        first.rows = row.box; first.rest = f.timestamp - first.t;
+        if (first.rest > .42) break;
       }
     }
     if (first && seen + k.seen > 2) sure.push({ ...k, ...first }); else on({ dropped: k });
@@ -202,53 +209,86 @@ export function segments(run, v) {
   return out.filter(p => p[1] - p[0] > .05);
 }
 
-async function sound(v, segs, signal) {
-  const rate = 48000, parts = [];
-  const sink = new mb.AudioBufferSink(v.audio);
-  for (const [a, b] of segs) {
-    const n = Math.round((b - a) * rate), ctx = new OfflineAudioContext(2, n, rate);
-    for await (const { buffer, timestamp } of sink.buffers(a, b)) {
+async function sound(v, shots, total, signal) {
+  const rate = 48000, ctx = new OfflineAudioContext(2, Math.ceil(total * rate), rate), sink = new mb.AudioBufferSink(v.audio);
+  for (const [i, s] of shots.entries()) {
+    const vol = ctx.createGain(), g = vol.gain, end = s.at + s.b - s.a;
+    g.setValueAtTime(0, s.at); g.linearRampToValueAtTime(1, s.at + (i ? BLEND : .03)); g.setValueAtTime(1, end - BLEND); g.linearRampToValueAtTime(0, end);
+    vol.connect(ctx.destination);
+    for await (const { buffer, timestamp } of sink.buffers(s.a, s.b)) {
       stop(signal);
-      const s = ctx.createBufferSource(); s.buffer = buffer; s.connect(ctx.destination);
-      s.start(Math.max(0, timestamp - a), Math.max(0, a - timestamp));
+      const n = ctx.createBufferSource(); n.buffer = buffer; n.connect(vol);
+      n.start(Math.max(0, s.at + timestamp - s.a), Math.max(0, s.a - timestamp));
     }
-    const r = await ctx.startRendering();
-    parts.push([r.getChannelData(0), r.getChannelData(1)]);
   }
-  const len = parts.reduce((s, p) => s + p[0].length, 0), out = new AudioBuffer({ length: len, numberOfChannels: 2, sampleRate: rate });
-  let o = 0;
-  for (const p of parts) {
-    p.forEach((c, k) => { const f = Math.min(96, c.length >> 1); c = c.slice(); for (let i = 0; i < f; i++) { c[i] *= i / f; c[c.length - 1 - i] *= i / f; } out.copyToChannel(c, k, o); });
-    o += p[0].length;
-  }
-  return out;
+  return ctx.startRendering();
+}
+
+const clamp = x => Math.max(0, Math.min(1, x)), smooth = x => (x = clamp(x), x * x * (3 - 2 * x)), out3 = x => 1 - (1 - clamp(x)) ** 3;
+/** A quick, soft push toward the crosshair as a kill lands. */
+const punch = d => d < 0 || d > 1 ? 0 : d < .08 ? smooth(d / .08) : (1 - smooth((d - .08) / .8));
+
+let art;
+const picture = async f => createImageBitmap(await (await fetch(new URL('../img/' + f, import.meta.url))).blob());
+const getArt = () => art ||= Promise.all([picture('squire.webp'), picture('wordmark.webp')]).catch(e => { art = null; throw e; });
+
+/** The closing card, drawn once. */
+async function closing() {
+  const [squire, mark] = await getArt(), c = new OffscreenCanvas(W, H), g = c.getContext('2d', { alpha: false });
+  g.imageSmoothingQuality = 'high';
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#10283b'); sky.addColorStop(.6, '#1f5070'); sky.addColorStop(1, '#4d8ea6'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  const hill = (color, y, bend) => { g.fillStyle = color; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(W / 2, y + bend, W, y); g.lineTo(W, H); g.lineTo(0, H); g.fill(); };
+  hill('#1f4a5f', 1230, -150); hill('#c99a55', 1330, -50); hill('#a87838', 1440, -40);
+  g.drawImage(squire, (W - 660) / 2, 1345 - 742, 660, 742);
+  g.drawImage(mark, (W - 720) / 2, 330, 720, 720 * mark.height / mark.width);
+  g.textAlign = 'center'; g.fillStyle = '#1b1a1d'; g.font = '800 92px Barlow'; g.fillText('clipsquire.com', W / 2, 1530);
+  return c;
 }
 
 /** Makes one clip and returns it as a video file. */
 export async function cut(v, run, on, signal) {
-  const segs = segments(run, v), fps = v.fps, killAt = [], times = [];
+  const fps = v.fps, killAt = [];
   let len = 0;
-  for (const [a, b] of segs) { for (const k of run) if (k.t >= a && k.t < b) killAt.push(len + k.t - a); len += b - a; }
-  const total = Math.floor(len * fps);
-  for (let i = 0, j = 0, o = 0; i < total; i++) {
-    const t = i / fps;
-    while (j < segs.length - 1 && t >= o + segs[j][1] - segs[j][0]) { o += segs[j][1] - segs[j][0]; j++; }
-    times.push(segs[j][0] + t - o);
-  }
-  await document.fonts.load('800 120px Barlow');
-
-  const c = new OffscreenCanvas(W, H), g = c.getContext('2d', { alpha: false }), tiny = new OffscreenCanvas(18, 32), tg = tiny.getContext('2d', { alpha: false }), mid = new OffscreenCanvas(108, 192), mg = mid.getContext('2d', { alpha: false });
-  for (const x of [g, tg, mg]) x.imageSmoothingQuality = 'high';
-  const words = label(run.length).toUpperCase();
-  const cap = new OffscreenCanvas(W, 260), cg = cap.getContext('2d');
-  cg.font = '800 120px Barlow'; cg.textAlign = 'center'; cg.textBaseline = 'middle'; cg.lineJoin = 'round';
-  cg.lineWidth = 18; cg.strokeText(words, W / 2, 134); cg.fillStyle = '#fff'; cg.fillText(words, W / 2, 134);
-
-  const pad = v.h * .009, rows = run.map((k, i) => {
-    const [l, u, r, d] = k.rows, x = Math.max(0, v.feed.left + l - pad * 1.5), y = Math.max(0, v.feed.top + u - pad / 2);
-    const w = Math.min(v.w - x, r - l + pad * 3), h = Math.min(v.h - y, d - u + pad), z = Math.min(960 / w, 330 / h, 2.4 * 1080 / v.h);
-    return { x, y, w, h, z, on: killAt[i], pic: new OffscreenCanvas(Math.ceil(w), Math.ceil(h)) };
+  const shots = segments(run, v).map(([a, b]) => {
+    const s = { a, b, at: len };
+    for (const k of run) if (k.t >= a && k.t < b) killAt.push(len + k.t - a);
+    len += b - a - BLEND;
+    return s;
   });
+  const length = len + END, total = Math.floor(length * fps);
+  await document.fonts.load('800 120px Barlow');
+  const card = await closing();
+
+  const make = (w, h, alpha) => { const c = new OffscreenCanvas(w, h), g = c.getContext('2d', { alpha }); g.imageSmoothingQuality = 'high'; return [c, g]; };
+  const [c, g] = make(W, H, false), [tiny, tg] = make(18, 32, false), [mid, mg] = make(108, 192, false);
+
+  // your killfeed rows, cut out once they've stopped sliding, with the operator icons on both ends
+  const rows = [], still = new mb.CanvasSink(v.video, { poolSize: 1 });
+  for (const [i, k] of run.entries()) {
+    const f = await still.getCanvas(k.t + (k.rest || 0)), [l, u, r, d] = k.rows, h = d - u, x = Math.max(0, v.feed.left + l - h * 1.35), w = Math.min(v.w - x, r - l + h * 2.7);
+    const z = Math.min(920 / w, 76 / h), [p, pg] = make(Math.round(w * z), Math.round(h * z), true);
+    pg.beginPath(); pg.roundRect(0, 0, p.width, p.height, 10); pg.clip(); pg.drawImage(f.canvas, x, v.feed.top + u, w, h, 0, 0, p.width, p.height);
+    rows.push({ p, on: killAt[i] });
+  }
+  const step = Math.max(...rows.map(r => r.p.height)) + 10, TOP = 196, GAME_Y = TOP + step * run.length + 14, GAME_H = H - GAME_Y;
+  const words = label(run.length).toUpperCase(), [cap, cg] = make(W, 200, true);
+  cg.font = '800 112px Barlow'; cg.textAlign = 'center'; cg.textBaseline = 'middle'; cg.lineJoin = 'round';
+  cg.lineWidth = 16; cg.strokeText(words, W / 2, 104); cg.fillStyle = '#fff'; cg.fillText(words, W / 2, 104);
+
+  /** One shot: soft backdrop, then the game centered on the crosshair. blur smears it outward for the change of shot. */
+  function shot(src, zoom, alpha, blur) {
+    const bw = Math.min(v.w, v.h * 9 / 16);
+    tg.drawImage(src, (v.w - bw) / 2, 0, bw, v.h, 0, 0, 18, 32); mg.drawImage(tiny, 0, 0, 108, 192);
+    g.globalAlpha = alpha; g.drawImage(mid, 0, 0, W, H);
+    g.globalAlpha = alpha * .42; g.fillStyle = '#07131d'; g.fillRect(0, 0, W, GAME_Y);
+    g.save(); g.beginPath(); g.rect(0, GAME_Y, W, GAME_H); g.clip();
+    for (let i = 0, n = blur > .02 ? 7 : 1; i < n; i++) {
+      const z = zoom * (1 + blur * .2 * i / n), sh = v.h / z, sw = Math.min(v.w, sh * W / GAME_H);
+      g.globalAlpha = alpha / (i + 1); g.drawImage(src, (v.w - sw) / 2, (v.h - sh) / 2, sw, sh, 0, GAME_Y, W, GAME_H);
+    }
+    g.restore(); g.globalAlpha = 1;
+  }
 
   const vc = await mb.getFirstEncodableVideoCodec(['avc', 'vp9', 'av1'], { width: W, height: H });
   if (!vc) throw Error('Your browser can’t save video. Try Chrome or Edge on a computer.');
@@ -260,32 +300,40 @@ export async function cut(v, run, on, signal) {
   if (snd) out.addAudioTrack(snd);
   await out.start();
   try {
-    const audio = snd && await sound(v, segs, signal);
+    const audio = snd && await sound(v, shots, length, signal);
     const adding = audio ? snd.add(audio).then(() => snd.close()) : null;
     adding?.catch(() => {});
-    const gw = Math.min(v.w, v.h * W / GAME_H), sink = new mb.CanvasSink(v.video, { poolSize: 2 });
-    let i = 0;
-    for await (const f of sink.canvasesAtTimestamps(times)) {
+    for (const s of shots) { // each shot reads its own frames, so two can overlap
+      s.first = Math.ceil(s.at * fps - 1e-6); s.last = Math.min(total, Math.ceil((s.at + s.b - s.a) * fps - 1e-6));
+      s.frames = new mb.CanvasSink(v.video, { poolSize: 2 }).canvasesAtTimestamps(Array.from({ length: s.last - s.first }, (_, i) => s.a + (s.first + i) / fps - s.at));
+    }
+    for (let i = 0; i < total; i++) {
       stop(signal);
-      const t = i / fps;
-      if (f) {
-        const src = f.canvas, bw = Math.min(v.w, v.h * 9 / 16);
-        tg.drawImage(src, (v.w - bw) / 2, 0, bw, v.h, 0, 0, 18, 32); mg.drawImage(tiny, 0, 0, 108, 192);
-        g.drawImage(mid, 0, 0, W, H); g.fillStyle = '#0000004d'; g.fillRect(0, 0, W, H);
-        let z = 1; for (const k of killAt) if (t >= k && t < k + .5) z += .06 * (1 - (t - k) / .5);
-        const sw = gw / z, sh = v.h / z;
-        g.drawImage(src, (v.w - sw) / 2, (v.h - sh) / 2, sw, sh, 0, GAME_Y, W, GAME_H);
-        let y = GAME_Y + 150; // your rows only, newest on top, kept as they looked when the kill landed
-        for (const r of rows.filter(r => t >= r.on && t < r.on + 3.5).reverse().slice(0, 3)) {
-          if (t < r.on + .2) r.pic.getContext('2d').drawImage(src, r.x, r.y, r.w, r.h, 0, 0, r.pic.width, r.pic.height);
-          g.drawImage(r.pic, (W - r.w * r.z) / 2, y, r.w * r.z, r.h * r.z); y += r.h * r.z + 8;
-        }
-        g.drawImage(cap, 0, 28);
+      const t = i / fps, zoom = 1 + .06 * Math.max(...killAt.map(k => punch(t - k)));
+      for (const [n, s] of shots.entries()) if (i >= s.first && i < s.last) {
+        const f = (await s.frames.next()).value; if (f) s.now = f.canvas;
+        if (!s.now) continue;
+        const inn = n ? clamp((t - s.at) / BLEND) : 1, out = n < shots.length - 1 ? clamp((t - shots[n + 1].at) / BLEND) : 0;
+        shot(s.now, zoom * (1 + .16 * out * out) * (1 + .12 * (1 - out3(inn))), smooth(inn), Math.sin(Math.PI * (inn < 1 ? inn : out)));
+      }
+      g.drawImage(cap, 0, 0);
+      rows.forEach((r, n) => {
+        const d = t - r.on; if (d < 0) return;
+        const p = out3(d / .4), x = (W - r.p.width) / 2 + (1 - p) * 90, y = TOP + n * step;
+        g.globalAlpha = p; g.drawImage(r.p, x, y);
+        const glow = d < .6 ? (1 - smooth(d / .6)) * .55 : 0;
+        if (glow) { g.globalAlpha = glow; g.fillStyle = '#ffe2a0'; g.beginPath(); g.roundRect(x, y, r.p.width, r.p.height, 10); g.fill(); }
+        g.globalAlpha = 1;
+      });
+      if (t >= len) { // the closing card melts in and settles
+        const p = clamp((t - len) / BLEND), z = 1 + .07 * (1 - out3((t - len) / .9));
+        g.globalAlpha = smooth(p); g.drawImage(card, (W - W * z) / 2, (H - H * z) / 2, W * z, H * z); g.globalAlpha = 1;
       }
       await pic.add(t, 1 / fps);
-      if (++i % 15 === 0) on?.(i / total);
+      if (i % 15 === 0) on?.(i / total);
     }
     pic.close(); await adding; await out.finalize();
   } catch (e) { await out.cancel().catch(() => {}); throw e; }
-  return { blob: new Blob([out.target.buffer], { type: 'video/mp4' }), length: len };
+  finally { for (const s of shots) s.frames?.return?.().catch?.(() => {}); }
+  return { blob: new Blob([out.target.buffer], { type: 'video/mp4' }), length };
 }
