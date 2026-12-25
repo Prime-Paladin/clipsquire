@@ -49,7 +49,7 @@ export function myKills(words, me) {
       if (all.length < me.length + 3 || alike(all.slice(0, me.length), me) < SETTINGS.match) continue;
       victim = all.slice(me.length);
     }
-    victim = victim.replace(/[^\x21-\x7e]/g, '').replace(/^[ ?.,|-]+|[ ?.,|-]+$/g, '');
+    victim = victim.replace(/[^\w.-]/g, '').replace(/^[ ?.,|-]+|[ ?.,|-]+$/g, '');
     if (clean(victim).length < 2 || !/[a-z]/i.test(victim) || alike(victim, me) >= SETTINGS.match) continue;
     out.push({ victim, box: [Math.min(...line.map(w => w[0])), Math.min(...line.map(w => w[2])), Math.max(...line.map(w => w[1])), Math.max(...line.map(w => w[3]))] });
   }
