@@ -1,4 +1,5 @@
-import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=9';
+import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=10';
+import { favorites } from './judge.js?v=10';
 
 const $ = i => document.getElementById(i), pad = n => String(n).padStart(2, '0');
 const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };
@@ -106,27 +107,53 @@ async function run() {
 const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 // ---------- clips ----------
-function wipe() { urls.forEach(URL.revokeObjectURL); urls = []; clips = []; savedAll = true; $('grid').replaceChildren(); $('clips').hidden = true; }
+const GROUPS = ['guns', 'utils', 'others'];
+/** One gun kill makes it a gun clip. */
+const groupOf = c => c.run.some(k => k.how?.kind === 'gun') ? 'guns' : c.run.some(k => k.how?.kind === 'util') ? 'utils' : 'others';
+const tidy = () => { for (const g of GROUPS) $(g).hidden = !$(g).querySelector('li'); };
+function wipe() { urls.forEach(URL.revokeObjectURL); urls = []; clips = []; savedAll = true; for (const g of GROUPS) { $(g).querySelector('ol').replaceChildren(); $(g).hidden = true; } $('favlist').replaceChildren(); $('favs').hidden = true; $('clips').hidden = true; }
 function cards() {
   for (const c of clips) {
     const li = c.el = document.createElement('li');
-    li.innerHTML = '<div class="pic"><div class="q"><b></b><progress max="1" value="0" aria-label="Cutting"></progress></div></div><h3></h3><p></p>';
+    li.innerHTML = '<div class="pic"><div class="q"><b></b><progress max="1" value="0" aria-label="Cutting"></progress></div></div><h4></h4><p></p>';
     c.q = li.querySelector('.q'); c.bar = li.querySelector('progress'); li.querySelector('b').textContent = label(c.run.length);
-    li.querySelector('h3').textContent = `${label(c.run.length)}, ${at(c.run[0].t - video.start).show}`;
+    li.querySelector('h4').textContent = `${label(c.run.length)}, ${at(c.run[0].t - video.start).show}`;
     li.querySelector('p').textContent = c.run.map(k => k.victim).join(', ');
-    $('grid').append(li);
+    $(groupOf(c)).querySelector('ol').append(li);
   }
+  tidy();
 }
 function done(c, { blob }) {
   c.blob = blob; const v = document.createElement('video'), b = document.createElement('button');
-  v.src = URL.createObjectURL(blob); urls.push(v.src); v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('aria-label', c.el.querySelector('h3').textContent);
-  v.onplay = () => document.querySelectorAll('video').forEach(o => o !== v && o.pause());
+  c.url = URL.createObjectURL(blob); urls.push(c.url); player(v, c);
   c.q.replaceWith(v); b.className = 'btn'; b.type = 'button'; b.textContent = 'Save clip';
-  b.onclick = () => { const a = document.createElement('a'); a.href = v.src; a.download = fileName(c); a.click(); saved(c, b); };
-  c.btn = b; c.el.append(b);
+  b.onclick = () => { const a = document.createElement('a'); a.href = c.url; a.download = fileName(c); a.click(); saved(c); };
+  c.btn = b; c.more = []; c.el.append(b);
 }
-function saved(c) { c.saved = true; c.btn.textContent = 'Save again'; savedAll = clips.every(c => c.saved || !c.blob); }
+function player(v, c) {
+  v.src = c.url; v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('aria-label', c.el.querySelector('h4').textContent);
+  v.onplay = () => document.querySelectorAll('video').forEach(o => o !== v && o.pause());
+}
+/** ClipSquire's Favorites: the same clips again, under what makes each one good. */
+function showFavorites() {
+  $('favlist').replaceChildren();
+  for (const { title, picks } of favorites(clips.filter(c => c.blob))) {
+    const d = document.createElement('div'), h = document.createElement('h4'), ol = document.createElement('ol');
+    d.className = 'fav'; h.textContent = title; ol.className = 'grid';
+    for (const { clip: c, why } of picks) {
+      const li = document.createElement('li'), v = document.createElement('video'), b = document.createElement('button');
+      li.innerHTML = '<div class="pic"></div><h5></h5><p></p>'; player(v, c); li.querySelector('.pic').append(v);
+      li.querySelector('h5').textContent = c.el.querySelector('h4').textContent; li.querySelector('p').textContent = why;
+      b.className = 'btn'; b.type = 'button'; b.textContent = c.saved ? 'Save again' : 'Save clip'; b.onclick = () => c.btn.click();
+      c.more.push(b); li.append(b); ol.append(li);
+    }
+    d.append(h, ol); $('favlist').append(d);
+  }
+  $('favs').hidden = !$('favlist').children.length;
+}
+function saved(c) { c.saved = true; for (const b of [c.btn, ...c.more]) b.textContent = 'Save again'; savedAll = clips.every(c => c.saved || !c.blob); }
 function finish(made) {
+  tidy(); showFavorites();
   show('done'); $('head').textContent = made ? 'Your clips are ready' : 'He couldn’t save these clips'; $('stat').textContent = made ? 'Watch them below and save the good ones.' : 'Update your browser, or try Chrome or Edge on a computer.'; $('last').textContent = '';
   $('csub').textContent = made ? 'Watch them, then save the ones you want to post.' : ''; $('all').disabled = !made; $('ctitle').textContent = count(made, 'clip') + (made === 1 ? ' is' : ' are') + ' ready';
 }
