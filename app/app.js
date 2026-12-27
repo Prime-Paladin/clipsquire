@@ -1,10 +1,12 @@
-import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=10';
-import { favorites } from './judge.js?v=10';
+import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=11';
+import { favorites } from './judge.js?v=11';
 
 const $ = i => document.getElementById(i), pad = n => String(n).padStart(2, '0');
 const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };
 let file = null, video = null, stopper = null, clips = [], urls = [], savedAll = true;
 $('me').value = store.get('clipsquire-name');
+$('quiet').checked = store.get('clipsquire-quiet') === 'on';
+$('quiet').onchange = () => store.set('clipsquire-quiet', $('quiet').checked ? 'on' : '');
 
 // ---------- choosing a recording ----------
 const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
@@ -64,7 +66,7 @@ async function run() {
   tell(''); wipe(); clear(); show('reading');
   $('head').textContent = 'Reading the killfeed'; $('stat').textContent = 'Getting ready. The first time takes a moment.'; $('last').textContent = '';
   $('head').focus({ preventScroll: true }); scrollTo({ top: 0 });
-  const s = stopper = new AbortController(); let lock;
+  const s = stopper = new AbortController(), quiet = $('quiet').checked; let lock;
   const wake = async () => { if (document.visibilityState === 'visible') lock = await navigator.wakeLock?.request('screen').catch(() => null); };
   wake(); document.addEventListener('visibilitychange', wake);
   try {
@@ -92,8 +94,8 @@ async function run() {
     $('all').disabled = true; $('ctitle').textContent = count(clips.length, 'clip') + ' from ' + count(kills.length, 'kill'); $('clips').scrollIntoView();
     let made = 0;
     for (const c of clips) {
-      $('stat').textContent = $('csub').textContent = `Cutting clip ${clips.indexOf(c) + 1} of ${clips.length}. You can watch each one as soon as it’s ready.`;
-      try { const r = await cut(video, c.run, p => c.bar.value = p, s.signal); done(c, r); made++; }
+      $('stat').textContent = $('csub').textContent = `Cutting clip ${clips.indexOf(c) + 1} of ${clips.length}. ${quiet ? 'Taking out voices too, so this is slower.' : 'You can watch each one as soon as it’s ready.'}`;
+      try { const r = await cut(video, c.run, p => c.bar.value = p, s.signal, { quiet }); done(c, r); made++; }
       catch (e) { if (e.name === 'AbortError') throw e; console.error(e); c.q.textContent = 'This one didn’t save. ' + e.message; }
     }
     finish(made);
@@ -155,7 +157,7 @@ function saved(c) { c.saved = true; for (const b of [c.btn, ...c.more]) b.textCo
 function finish(made) {
   tidy(); showFavorites();
   show('done'); $('head').textContent = made ? 'Your clips are ready' : 'He couldn’t save these clips'; $('stat').textContent = made ? 'Watch them below and save the good ones.' : 'Update your browser, or try Chrome or Edge on a computer.'; $('last').textContent = '';
-  $('csub').textContent = made ? 'Watch them, then save the ones you want to post.' : ''; $('all').disabled = !made; $('ctitle').textContent = count(made, 'clip') + (made === 1 ? ' is' : ' are') + ' ready';
+  $('csub').textContent = made ? $('quiet').checked ? 'Voices were removed. Listen to each one before you post it, in case a trace is left.' : 'Watch them, then save the ones you want to post.' : ''; $('all').disabled = !made; $('ctitle').textContent = count(made, 'clip') + (made === 1 ? ' is' : ' are') + ' ready';
 }
 $('all').onclick = async () => {
   const ready = clips.filter(c => c.blob);

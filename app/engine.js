@@ -1,6 +1,6 @@
 // Finds your kills in a recording and cuts vertical clips. Everything happens in this browser.
 import * as mb from './lib/mediabunny.min.mjs';
-import { readIcon, countShots } from './judge.js?v=10';
+import { readIcon, countShots } from './judge.js?v=11';
 
 export const SETTINGS = {
   gap: 45,          // kills this many seconds apart share a clip
@@ -85,7 +85,7 @@ class Readers {
     this.n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) >> 1));
     this.wait = new Map(); this.id = 0;
     this.all = Array.from({ length: this.n }, () => {
-      const w = new Worker(new URL('./reader.js?v=10', import.meta.url), { type: 'module' });
+      const w = new Worker(new URL('./reader.js?v=11', import.meta.url), { type: 'module' });
       w.busy = 0;
       w.onmessage = ({ data }) => { const p = this.wait.get(data.id); this.wait.delete(data.id); w.busy--; data.error ? p.no(Error(data.error)) : p.ok(data.words || data.people); };
       w.onerror = e => { for (const p of this.wait.values()) p.no(Error(e.message || 'The text reader did not start.')); this.wait.clear(); };
@@ -271,6 +271,22 @@ async function sound(v, shots, total, signal) {
   return ctx.startRendering();
 }
 
+let voices, asked = 0;
+const waiting = new Map();
+/** The same sound with the talking taken out. */
+async function withoutVoices(audio, signal) {
+  if (!voices) {
+    voices = new Worker(new URL('./voices.js?v=11', import.meta.url), { type: 'module' });
+    voices.onmessage = ({ data }) => { const p = waiting.get(data.id); waiting.delete(data.id); data.error ? p.no(Error(data.error)) : p.ok(data.sides); };
+    voices.onerror = () => { for (const p of waiting.values()) p.no(Error('The voice remover did not start.')); waiting.clear(); voices = null; };
+  }
+  const id = ++asked, sides = [0, 1].map(c => audio.getChannelData(c).slice());
+  const clean = await new Promise((ok, no) => { waiting.set(id, { ok, no }); voices.postMessage({ id, sides }, sides.map(s => s.buffer)); });
+  stop(signal);
+  clean.forEach((s, c) => audio.copyToChannel(s, c));
+  return audio;
+}
+
 const clamp = x => Math.max(0, Math.min(1, x)), smooth = x => (x = clamp(x), x * x * (3 - 2 * x)), out3 = x => 1 - (1 - clamp(x)) ** 3;
 /** A quick, soft push toward the crosshair as a kill lands. */
 const punch = d => d < 0 || d > 1 ? 0 : d < .08 ? smooth(d / .08) : (1 - smooth((d - .08) / .8));
@@ -300,8 +316,8 @@ async function closing() {
   };
 }
 
-/** Makes one clip and returns it as a video file. */
-export async function cut(v, run, on, signal) {
+/** Makes one clip and returns it as a video file. quiet takes the talking out. */
+export async function cut(v, run, on, signal, { quiet = false } = {}) {
   const fps = v.fps, killAt = [];
   let len = 0;
   const shots = segments(run, v).map(([a, b]) => {
@@ -356,7 +372,8 @@ export async function cut(v, run, on, signal) {
   if (snd) out.addAudioTrack(snd);
   await out.start();
   try {
-    const audio = snd && await sound(v, shots, length, signal);
+    let audio = snd && await sound(v, shots, length, signal);
+    if (audio && quiet) audio = await withoutVoices(audio, signal); // if this fails the clip fails, so nobody posts voices by surprise
     const adding = audio ? snd.add(audio).then(() => snd.close()) : null;
     adding?.catch(() => {});
     for (const s of shots) { // each shot reads its own frames, so two can overlap
