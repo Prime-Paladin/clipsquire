@@ -12,10 +12,10 @@ function pieces(d, w, h) {
     else if (s >= 0 && (x - e > .26 * h || x === w)) {
       let t = h, b = 0;
       for (let y = 0; y < h; y++) for (let k = s; k <= e; k++) if (on(k, y)) { t = Math.min(t, y); b = Math.max(b, y); }
-      const pw = e - s + 1, ph = b - t + 1;
+      const x0 = s, pw = e - s + 1, ph = b - t + 1;
       const grid = () => { const g = []; for (let r = 0; r < N; r++) for (let q = 0; q < N; q++) {
         let c = 0, a = 0;
-        for (let y = t + (ph * r / N | 0); y < t + ph * (r + 1) / N; y++) for (let k = s + (pw * q / N | 0); k < s + pw * (q + 1) / N; k++) { a++; c += on(k, y); }
+        for (let y = t + (ph * r / N | 0); y < t + ph * (r + 1) / N; y++) for (let k = x0 + (pw * q / N | 0); k < x0 + pw * (q + 1) / N; k++) { a++; c += on(k, y); }
         g.push(a ? c / a : 0);
       } return g; };
       out.push({ w: pw / h, h: ph / h, grid }); s = -1;
