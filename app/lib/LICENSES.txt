@@ -11,4 +11,7 @@ ONNX Runtime Web 1.31.1, MIT License, copyright Microsoft Corporation
 PP-OCRv3 text models, from PaddleOCR (https://github.com/PaddlePaddle/PaddleOCR), converted by RapidOCR (https://github.com/RapidAI/RapidOCR)
   Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
 
+YOLOX-Nano person finder, from Megvii (https://github.com/Megvii-BaseDetection/YOLOX)
+  Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
 Barlow and Grenze Gotisch fonts, SIL Open Font License 1.1: https://openfontlicense.org

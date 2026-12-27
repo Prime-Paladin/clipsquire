@@ -62,7 +62,8 @@ form{margin-top:26px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(
 .pic video{width:100%;height:100%;object-fit:cover}
 .pic .q{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:18px;text-align:center}.pic .q b{font:800 52px/1 Barlow,sans-serif}
 .pic progress{width:140px;height:8px;accent-color:var(--blue)}
-.grid h3{font:600 21px/1.25 Barlow,sans-serif;margin:12px 0 2px}.grid li p{font-size:16px;overflow-wrap:anywhere}.grid .btn{margin-top:12px;width:100%;min-height:46px}
+#clips .sec{font:700 clamp(32px,3.6vw,42px)/1 "Grenze Gotisch",Georgia,serif;margin:52px 0 0}#clips .sec+p{margin-top:8px}.fav h4{font:800 24px/1.2 Barlow,sans-serif;margin:34px 0 0}.fav .grid{margin-top:16px}
+.grid h4,.fav .grid h5{font:600 21px/1.25 Barlow,sans-serif;margin:12px 0 2px}.grid li p{font-size:16px;overflow-wrap:anywhere}.grid .btn{margin-top:12px;width:100%;min-height:46px}
 
 #help{padding:clamp(44px,6vw,76px) var(--side);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px clamp(28px,6vw,80px)}
 #help h2{margin-bottom:14px}#help ol,#help ul{margin:0;padding-left:22px;display:grid;gap:9px}#help li::marker{color:var(--gold);font-weight:600}
@@ -105,7 +106,10 @@ footer{padding:8px var(--side) 40px;display:flex;flex-wrap:wrap;gap:6px 24px;fon
 
 <section id="clips" hidden>
   <div class="hd"><div><h2 id="ctitle"></h2><p id="csub"></p></div><div class="go"><button class="btn" id="all" type="button">Save all</button><button class="txt" id="again" type="button">Do another stream</button></div></div>
-  <ol class="grid" id="grid"></ol>
+  <div id="guns" hidden><h3 class="sec">Gun kills</h3><ol class="grid"></ol></div>
+  <div id="utils" hidden><h3 class="sec">Util-Kills</h3><ol class="grid"></ol></div>
+  <div id="others" hidden><h3 class="sec">Other kills</h3><ol class="grid"></ol></div>
+  <div id="favs" hidden><h3 class="sec">ClipSquire’s Favorites</h3><p>His best guesses from the sound and picture. Clips with more kills rank higher.</p><div id="favlist"></div></div>
 </section>
 
 <section id="help">
@@ -121,6 +125,6 @@ footer{padding:8px var(--side) 40px;display:flex;flex-wrap:wrap;gap:6px 24px;fon
 </section>
 </main>
 <footer><p>© 2026 ClipSquire. Not affiliated with Twitch or Ubisoft. <a href="../privacy.html">Privacy policy</a></p><a href="lib/LICENSES.txt">Open-source licenses</a></footer>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>

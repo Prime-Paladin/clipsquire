@@ -202,13 +202,13 @@ async function judge(v, k) {
   const shots = countShots((await ctx.startRendering()).getChannelData(0), rate, k.t - a);
   if (!shots) return;
   Object.assign(k.how, shots);
-  k.how.wall = await hidden(v, k.t - Math.min(shots.quick, 1.2) - .1, k.t - .1);
+  k.how.wall = await hidden(v, k.t - 2.6, k.t - .1);
 }
 
-/** True when nobody could be seen near the crosshair at any point while you were firing. */
+/** True when nobody could be seen near the crosshair in the run-up. It starts early so finishing off someone you downed doesn't count. */
 async function hidden(v, from, to) {
   const side = Math.round(v.h * .62), crop = { left: Math.round((v.w - side) / 2), top: Math.round((v.h - side) / 2), width: side, height: side }, times = [];
-  for (let i = 0; i < 10; i++) times.push(Math.max(v.start, from + (to - from) * i / 9));
+  for (let i = 0; i < 14; i++) times.push(Math.max(v.start, from + (to - from) * i / 13));
   let seen = 0, looked = 0;
   for await (const f of new mb.CanvasSink(v.video, { crop, poolSize: 1 }).canvasesAtTimestamps(times)) {
     if (!f) continue;
