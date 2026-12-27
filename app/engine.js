@@ -202,21 +202,29 @@ async function judge(v, k) {
   const shots = countShots((await ctx.startRendering()).getChannelData(0), rate, k.t - a);
   if (!shots) return;
   Object.assign(k.how, shots);
-  k.how.wall = await hidden(v, k.t - 2.6, k.t - .1);
+  k.how.wall = await hidden(v, k, shots.quick);
 }
 
-/** True when nobody could be seen near the crosshair in the run-up. It starts early so finishing off someone you downed doesn't count. */
-async function hidden(v, from, to) {
-  const side = Math.round(v.h * .62), crop = { left: Math.round((v.w - side) / 2), top: Math.round((v.h - side) / 2), width: side, height: side }, times = [];
-  for (let i = 0; i < 14; i++) times.push(Math.max(v.start, from + (to - from) * i / 13));
-  let seen = 0, looked = 0;
+/** A square around the crosshair, as a share of the picture's height. */
+const aim = (v, part) => { const side = Math.round(v.h * part); return { left: Math.round((v.w - side) / 2), top: Math.round((v.h - side) / 2), width: side, height: side }; };
+
+/** In how many of n moments someone could be seen near the crosshair. */
+async function sightings(v, part, from, to, n) {
+  const crop = aim(v, part), side = crop.width, times = Array.from({ length: n }, (_, i) => Math.max(v.start, from + (to - from) * i / (n - 1)));
+  let seen = 0;
   for await (const f of new mb.CanvasSink(v.video, { crop, poolSize: 1 }).canvasesAtTimestamps(times)) {
     if (!f) continue;
-    looked++;
-    for (const [l, t, r, b] of await readers.people(await createImageBitmap(f.canvas))) if (l < side * .68 && r > side * .32 && t < side * .68 && b > side * .32) { seen++; break; }
+    const found = await readers.people(await createImageBitmap(f.canvas));
+    if (found.some(([l, t, r, b]) => l < side * .68 && r > side * .32 && t < side * .68 && b > side * .32)) seen++;
   }
-  globalThis.csDebug?.({ from, seen, looked });
-  return looked > 4 && !seen;
+  return seen;
+}
+
+/** True when nobody could be seen, near or far, while you were firing. Someone in plain view just before was probably downed first, so that doesn't count. */
+async function hidden(v, k, quick) {
+  const from = k.t - Math.min(quick, 1.2) - .1, to = k.t - .1;
+  k.how.looks = [await sightings(v, .62, from, to, 10), await sightings(v, .34, from, to, 10), await sightings(v, .62, k.t - 2.6, to, 14)];
+  return !k.how.looks[0] && !k.how.looks[1] && k.how.looks[2] < 3;
 }
 
 export function group(kills) {
