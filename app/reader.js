@@ -1,4 +1,4 @@
-// Reads the text in a picture of the killfeed. Runs in its own worker so several can go at once.
+// Reads the text in a picture of the killfeed, and spots people in the game. Runs in its own worker so several can go at once.
 import * as ort from './lib/ort.wasm.min.mjs';
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./lib/', import.meta.url).href;
@@ -61,8 +61,24 @@ async function text(m, img, [x, y, w, h]) {
   return [s, n ? sum / n : 0];
 }
 
-onmessage = async ({ data: { id, img } }) => {
+// ---------- people ----------
+let finder;
+const S = 416;
+async function people(img) {
+  const m = await (finder ||= get('people.onnx').then(r => r.arrayBuffer()).then(b => ort.InferenceSession.create(b)));
+  const out = Object.values(await m.run({ [m.inputNames[0]]: tensor(img, 0, 0, img.width, img.height, S, S, [0, 0, 0], [1 / 255, 1 / 255, 1 / 255]) }))[0], d = out.data, C = out.dims[2], found = [];
+  let i = 0;
+  for (const step of [8, 16, 32]) for (let y = 0; y < S / step; y++) for (let x = 0; x < S / step; x++, i += C) {
+    const sure = d[i + 4] * d[i + 5]; if (sure < .25) continue;
+    const cx = (d[i] + x) * step, cy = (d[i + 1] + y) * step, w = Math.exp(d[i + 2]) * step, h = Math.exp(d[i + 3]) * step, k = img.width / S;
+    found.push([(cx - w / 2) * k, (cy - h / 2) * k, (cx + w / 2) * k, (cy + h / 2) * k, sure]);
+  }
+  return found;
+}
+
+onmessage = async ({ data: { id, img, job } }) => {
   try {
+    if (job === 'people') { const found = await people(img); img.close(); return postMessage({ id, people: found }); }
     const m = await ready;
     if (!img) return postMessage({ id });
     const words = [];

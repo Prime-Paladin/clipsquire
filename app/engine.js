@@ -1,5 +1,6 @@
 // Finds your kills in a recording and cuts vertical clips. Everything happens in this browser.
 import * as mb from './lib/mediabunny.min.mjs';
+import { readIcon, countShots } from './judge.js?v=10';
 
 export const SETTINGS = {
   gap: 45,          // kills this many seconds apart share a clip
@@ -41,7 +42,7 @@ export function myKills(words, me) {
   const out = [];
   for (const line of lines(words)) {
     const t = line.map(w => w[4]);
-    if (/has(beenremoved|left|entered|joined)|the(game|match)$/.test(t.join('').toLowerCase().replace(/[^a-z]/g, ''))) continue;
+    if (/has(beenremoved|left|entered|joined|found|located|pickedup|dropped|planted)|the(game|match|b[o0]m?.?b?s?|defuser)$/.test(t.join('').toLowerCase().replace(/[^a-z]/g, ''))) continue;
     let victim;
     if (t.length > 1 && alike(t[0], me) >= SETTINGS.match) victim = t.at(-1);
     else {
@@ -50,8 +51,8 @@ export function myKills(words, me) {
       victim = all.slice(me.length);
     }
     victim = victim.replace(/[^\w.-]/g, '').replace(/^[ ?.,|-]+|[ ?.,|-]+$/g, '');
-    if (clean(victim).length < 2 || !/[a-z]/i.test(victim) || alike(victim, me) >= SETTINGS.match) continue;
-    out.push({ victim, box: [Math.min(...line.map(w => w[0])), Math.min(...line.map(w => w[2])), Math.max(...line.map(w => w[1])), Math.max(...line.map(w => w[3]))] });
+    if (clean(victim).length < 2 || !/[a-z]/i.test(victim) || alike(victim, me) >= SETTINGS.match || clean(me).endsWith(clean(victim))) continue;
+    out.push({ victim, name: line[0].slice(0, 4), box: [Math.min(...line.map(w => w[0])), Math.min(...line.map(w => w[2])), Math.max(...line.map(w => w[1])), Math.max(...line.map(w => w[3]))] });
   }
   return out;
 }
@@ -84,17 +85,19 @@ class Readers {
     this.n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) >> 1));
     this.wait = new Map(); this.id = 0;
     this.all = Array.from({ length: this.n }, () => {
-      const w = new Worker(new URL('./reader.js', import.meta.url), { type: 'module' });
+      const w = new Worker(new URL('./reader.js?v=10', import.meta.url), { type: 'module' });
       w.busy = 0;
-      w.onmessage = ({ data }) => { const p = this.wait.get(data.id); this.wait.delete(data.id); w.busy--; data.error ? p.no(Error(data.error)) : p.ok(data.words); };
+      w.onmessage = ({ data }) => { const p = this.wait.get(data.id); this.wait.delete(data.id); w.busy--; data.error ? p.no(Error(data.error)) : p.ok(data.words || data.people); };
       w.onerror = e => { for (const p of this.wait.values()) p.no(Error(e.message || 'The text reader did not start.')); this.wait.clear(); };
       return w;
     });
   }
-  read(img) {
+  /** People in a picture, as [left, top, right, bottom, sureness]. */
+  people(img) { return this.read(img, 'people'); }
+  read(img, job = 'text') {
     const w = this.all.reduce((a, b) => b.busy < a.busy ? b : a), id = ++this.id;
     w.busy++;
-    return new Promise((ok, no) => { this.wait.set(id, { ok, no }); w.postMessage({ id, img }, img ? [img] : []); });
+    return new Promise((ok, no) => { this.wait.set(id, { ok, no }); w.postMessage({ id, img, job }, img ? [img] : []); });
   }
 }
 let readers;
@@ -174,19 +177,46 @@ export async function findKills(v, me, on, signal) {
         vote(k, row.victim);
         // rows slide in, so use where this one comes to rest
         first ||= { t: f.timestamp };
-        first.rows = row.box; first.rest = f.timestamp - first.t; first.pic = await createImageBitmap(f.canvas);
+        first.rows = row.box; first.name = row.name; first.rest = f.timestamp - first.t; first.pic = await createImageBitmap(f.canvas);
         if (first.rest > .42) break;
       }
     }
     if (!first || seen + k.seen < 3 || sure.some(s => Math.abs(s.t - first.t) < SETTINGS.same && alike(s.victim, k.victim) >= .6)) { on({ dropped: k }); continue; }
     // read the row once more, enlarged, for the spelling and a snug fit
-    const { pic, ...found } = first, [l, u, r, d] = found.rows, h = d - u, z = 60 / h, x = Math.max(0, l - h * 1.5), y = Math.max(0, u - h * .5);
+    const { pic, name, ...found } = first, [l, u, r, d] = found.rows, h = d - u, z = 60 / h, x = Math.max(0, l - h * 1.5), y = Math.max(0, u - h * .5);
     const w = Math.min(pic.width - x, r - l + h * 3), tall = Math.min(pic.height - y, h * 2);
     const near = myKills(await readers.read(await createImageBitmap(pic, x, y, w, tall, { resizeWidth: Math.round(w * z), resizeHeight: Math.round(tall * z), resizeQuality: 'high' })), me).find(m => alike(m.victim, k.victim) >= .5);
     if (near) { k.victim = near.victim; found.rows = near.box.map((n, i) => n / z + (i % 2 ? y : x)); }
+    found.how = readIcon(pic, near ? near.name.map((n, i) => n / z + (i > 1 ? y : x)) : name, me);
     sure.push({ ...k, ...found });
   }
+  for (const k of sure) if (k.how.kind === 'gun') { stop(signal); try { await judge(v, k); } catch (e) { if (e.name === 'AbortError') throw e; console.error(e); } }
   return sure.sort((a, b) => a.t - b.t);
+}
+
+/** Adds rounds, quick and wall to a gun kill. Any of them can stay unset when the recording doesn't show it. */
+async function judge(v, k) {
+  if (!v.audio) return;
+  const a = Math.max(v.start, k.t - 3), rate = 48000, ctx = new OfflineAudioContext(1, Math.ceil((k.t + .1 - a) * rate), rate);
+  for await (const { buffer, timestamp } of new mb.AudioBufferSink(v.audio).buffers(a, k.t + .1)) { const n = ctx.createBufferSource(); n.buffer = buffer; n.connect(ctx.destination); n.start(Math.max(0, timestamp - a), Math.max(0, a - timestamp)); }
+  const shots = countShots((await ctx.startRendering()).getChannelData(0), rate, k.t - a);
+  if (!shots) return;
+  Object.assign(k.how, shots);
+  k.how.wall = await hidden(v, k.t - Math.min(shots.quick, 1.2) - .1, k.t - .1);
+}
+
+/** True when nobody could be seen near the crosshair at any point while you were firing. */
+async function hidden(v, from, to) {
+  const side = Math.round(v.h * .62), crop = { left: Math.round((v.w - side) / 2), top: Math.round((v.h - side) / 2), width: side, height: side }, times = [];
+  for (let i = 0; i < 10; i++) times.push(Math.max(v.start, from + (to - from) * i / 9));
+  let seen = 0, looked = 0;
+  for await (const f of new mb.CanvasSink(v.video, { crop, poolSize: 1 }).canvasesAtTimestamps(times)) {
+    if (!f) continue;
+    looked++;
+    for (const [l, t, r, b] of await readers.people(await createImageBitmap(f.canvas))) if (l < side * .68 && r > side * .32 && t < side * .68 && b > side * .32) { seen++; break; }
+  }
+  globalThis.csDebug?.({ from, seen, looked });
+  return looked > 4 && !seen;
 }
 
 export function group(kills) {
