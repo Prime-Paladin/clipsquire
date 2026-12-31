@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://clipsquire-library.clipsquire.workers.dev; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Make clips | ClipSquire</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Give ClipSquire a Rainbow Six Siege recording. He finds your kills and cuts vertical clips in your browser.">
@@ -51,6 +52,10 @@ form{margin-top:26px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(
 .say{margin-top:14px;padding:12px 16px;border-radius:6px;background:var(--ivory);color:var(--ink);font-weight:600;max-width:none}
 .names{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.names button{min-height:44px;padding:0 16px;font-size:16px}
 
+.top button{min-height:44px;padding:0 16px;border:2px solid #8db2c4;border-radius:6px;background:none;color:var(--ivory);font:600 16px Barlow,sans-serif;cursor:pointer}.top button:hover{border-color:var(--gold);color:var(--gold)}
+.tagus{max-width:none;margin:18px 0;padding:12px 16px;border-left:4px solid var(--gold);background:#e4d6b6;font-size:17px}.tagus a{color:inherit;font-weight:600}.cloud{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;justify-content:space-between;margin-top:22px;padding:14px 18px;border-radius:10px;background:#10283bb0}.cloudsay{font-weight:600}.cloud .cloudsay{color:var(--gold)}.cloud form{display:flex;gap:10px;align-items:center;margin:0}.cloud form[hidden]{display:none}.cloud form input{width:290px;min-width:0;flex:0 1 auto;min-height:46px;padding:0 14px;border:2px solid #7fa3b5;border-radius:6px;background:var(--ivory);color:var(--ink);color-scheme:light;font:400 18px Barlow,sans-serif;text-transform:uppercase}.cloud form .btn{flex:none}.cloud form input::placeholder{text-transform:none}
+.left{margin-top:12px;color:#5b5141}.left.soon{color:#9c2b12;font-weight:600}.grid li>.left+.txt{margin-right:18px}
+.pic .q .btn{margin:0;min-width:120px}
 .steps{list-style:none;counter-reset:s;margin:26px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px clamp(18px,3vw,40px)}
 .steps li{counter-increment:s;display:flex;gap:12px}.steps li::before{content:counter(s);flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:var(--gold);color:var(--ink);font-weight:800}
 .steps b,.steps span{display:block}.steps b{font-size:19px;line-height:34px}.steps span{color:var(--pale);font-size:16px}.steps a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;text-underline-offset:5px}.steps a:hover{color:var(--gold)}
@@ -90,15 +95,17 @@ footer{padding:8px var(--side) 40px;display:flex;flex-wrap:wrap;gap:6px 24px;fon
 </style>
 </head>
 <body>
-<nav class="top" aria-label="Main"><a href="../"><img src="../img/wordmark.webp" alt="ClipSquire home" width="157" height="46"></a><a class="x" href="../#how">How it works</a><a class="x" href="#help">Help</a></nav>
+<nav class="top" aria-label="Main"><a href="../"><img src="../img/wordmark.webp" alt="ClipSquire home" width="157" height="46"></a><a class="x" href="../#how">How it works</a><a class="x" href="#help">Help</a><button id="acct" type="button" hidden>Sign in</button></nav>
 <main>
 <section class="scene" id="scene">
   <div class="work">
     <div id="ready">
       <div class="hd"><div><h1>Hand him your stream</h1>
       <p>He finds your Siege kills and cuts the clips right here in your browser. Your recording never leaves your computer.</p></div><a class="btn quiet" id="tomine" href="#library" hidden>My clips</a></div>
+      <div class="cloud" id="cloud" hidden><div><p id="cloudtext"></p><p class="cloudsay" role="status" hidden></p></div>
+        <div class="go"><form id="codeform"><input id="code" type="text" aria-label="Your library code" placeholder="Your code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60"><button class="btn" id="signin">Sign in</button></form><button class="txt" id="move" type="button" hidden></button></div></div>
       <ol class="steps">
-        <li><div><b>Get your recording</b><span>On Twitch, press the three dots next to a stream, then Download.</span><a href="https://dashboard.twitch.tv/content/video-producer" target="_blank" rel="noopener">Open my Twitch videos</a></div></li>
+        <li><div><b>Get your recording</b><span>On Twitch, press the three dots next to a stream, then Download. Recordings from anywhere else work too.</span><a href="https://dashboard.twitch.tv/content/video-producer" target="_blank" rel="noopener">Open my Twitch videos</a></div></li>
         <li><div><b>Give it to him</b><span>Drop the file below and type your name.</span></div></li>
         <li><div><b>Save or post your clips</b><span>He makes one for each kill, or a run of kills.</span></div></li>
       </ol>
@@ -131,7 +138,8 @@ footer{padding:8px var(--side) 40px;display:flex;flex-wrap:wrap;gap:6px 24px;fon
 </section>
 
 <section id="clips" class="paper" hidden>
-  <div class="hd"><div><h2 id="ctitle"></h2><p id="csub" role="status"></p><div class="where" hidden><button class="txt" type="button">Create or choose a folder</button><span></span></div></div><div class="go"><button class="btn" id="all" type="button">Save all</button><button class="txt" id="again" type="button">Do another stream</button></div></div>
+  <div class="hd"><div><h2 id="ctitle"></h2><p id="csub" role="status"></p><p class="cloudsay" hidden></p><div class="where" hidden><button class="txt" type="button">Create or choose a folder</button><span></span></div></div><div class="go"><button class="btn" id="all" type="button">Save all</button><button class="txt" id="again" type="button">Do another stream</button></div></div>
+  <p class="tagus"><b>Posting a clip?</b> We’d be really grateful if you tagged <a href="https://www.tiktok.com/@clipsquire" target="_blank" rel="noopener">@clipsquire</a> on TikTok. We might even ask to feature it on our main page!</p>
   <details class="filter" id="cfilter" hidden></details>
   <div id="guns" hidden><h3 class="sec">Gun kills</h3><ol class="grid"></ol></div>
   <div id="utils" hidden><h3 class="sec">Util-Kills</h3><ol class="grid"></ol></div>
@@ -149,7 +157,8 @@ footer{padding:8px var(--side) 40px;display:flex;flex-wrap:wrap;gap:6px 24px;fon
 </section>
 
 <section id="library" class="paper" hidden>
-  <div class="hd"><div><h2>My clips</h2><p id="lsub"></p><p id="lsay" role="status"></p></div><div class="go"><button class="btn" id="saveall" type="button">Save all</button><button class="txt drop-all" id="dropall" type="button"></button></div></div>
+  <div class="hd"><div><h2>My clips</h2><p id="lsub"></p><p id="lsay" role="status"></p><p class="cloudsay" hidden></p></div><div class="go"><button class="btn" id="saveall" type="button">Save all</button><button class="txt drop-all" id="dropall" type="button"></button></div></div>
+  <p class="tagus"><b>Posting a clip?</b> We’d be really grateful if you tagged <a href="https://www.tiktok.com/@clipsquire" target="_blank" rel="noopener">@clipsquire</a> on TikTok. We might even ask to feature it on our main page!</p>
   <details class="filter" id="lfilter" hidden></details>
   <div id="shelves"></div>
 </section>
@@ -163,11 +172,11 @@ footer{padding:8px var(--side) 40px;display:flex;flex-wrap:wrap;gap:6px 24px;fon
     <li>Save the clips you care about. Clearing your browser data erases My clips.</li></ul></div>
   <div><h2>Where your clips are</h2><ul>
     <li>Finished clips stay in My clips on this page, even after you close it.</li>
-    <li>They’re only in this browser on this device. They won’t show up on your phone.</li>
+    <li>Without a library code, they’re only in this browser on this device. With one, they’re on every device you sign in on.</li>
     <li>Saving a clip puts a copy in your folder, ready to post.</li></ul></div>
 </section>
 </main>
 <footer><p>© 2026 ClipSquire. Not affiliated with Twitch or Ubisoft. <a href="../privacy.html">Privacy policy</a></p><a href="lib/LICENSES.txt">Open-source licenses</a></footer>
-<script type="module" src="app.js?v=15"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>

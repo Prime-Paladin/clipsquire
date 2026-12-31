@@ -1,5 +1,6 @@
 import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=14';
 import { favorites, STYLES, ONLY, stylesOf, inWords } from './judge.js?v=13';
+import * as lib from './library.js?v=2';
 
 const $ = i => document.getElementById(i), pad = n => String(n).padStart(2, '0');
 const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };
@@ -208,12 +209,12 @@ let queue = Promise.resolve();
 const said = t => $('csub').textContent = $('lsay').textContent = t; // whichever list you're looking at
 const save = list => queue = queue.then(async () => {
   if (canPick && !folder && !await pickFolder() && canPick) return said('Nothing was saved yet, because no folder was picked. Press save again, then make a folder or pick one.');
-  if (!folder) { for (const c of list) { download(c); if (list.length > 1) await new Promise(r => setTimeout(r, 400)); } return said(`${count(list.length, 'clip')} sent to your downloads folder.`); }
+  if (!folder) { for (const c of list) { await ensure(c); download(c); if (list.length > 1) await new Promise(r => setTimeout(r, 400)); } return said(`${count(list.length, 'clip')} sent to your downloads folder.`); }
   try {
     if (!await allowed()) return said(`Not saved. Your browser needs your OK to use the “${folder.name}” folder. Press save again and allow it.`);
-    for (const c of list) await put(c);
+    for (const c of list) { await ensure(c); await put(c); }
     said(`${count(list.length, 'clip')} saved in your “${folder.name}” folder.`);
-  } catch (e) { console.error(e); said(`That didn’t save to “${folder.name}”. The folder may have been moved, or the disk may be full. Press Change folder to pick another one.`); }
+  } catch (e) { if (e instanceof lib.NeedSignIn) return trouble(e); console.error(e); said(`That didn’t save to “${folder.name}”. The folder may have been moved, or the disk may be full. Press Change folder to pick another one.`); }
 });
 const saveOne = c => save([c]);
 $('all').onclick = async () => {
@@ -264,8 +265,11 @@ const kept = () => clips.some(c => c.id);
 /** Every finished clip is kept in this browser, so closing the page doesn't lose it. */
 async function keep(c, stream) {
   c.name = fileName(c);
+  const rec = { stream, name: c.name, title: c.el.querySelector('h4').textContent, victims: c.run.map(k => k.victim).join(', '), at: c.run[0].t - video.start, made: Date.now(), styles: c.styles, blob: c.blob, ...(account && { send: account }) }; // whose library it's waiting for
+  if (account) send([rec]);
   try {
-    c.id = await shelf('readwrite', s => s.add({ stream, name: c.name, title: c.el.querySelector('h4').textContent, victims: c.run.map(k => k.victim).join(', '), at: c.run[0].t - video.start, made: Date.now(), styles: c.styles, blob: c.blob }), 'clips');
+    rec.id = c.id = await shelf('readwrite', s => s.add({ ...rec }), 'clips');
+    if (account && !rec.send) sent(rec); // it reached the library before it was shelved
     navigator.storage?.persist?.().catch(() => { }); // ask the browser not to clear them when space runs low
   } catch (e) { console.error(e); $('last').textContent = 'There wasn’t room to keep this clip in My clips. Save it before you close the page.'; }
 }
@@ -274,12 +278,16 @@ async function showLibrary() {
   const mine = ++turn; let all = [];
   try { all = await shelf('readonly', s => s.getAll(), 'clips'); } catch (e) { console.error(e); }
   if (mine !== turn) return;
+  const cloud = new Map(remote.map(f => [lib.keyOf(f), f])), here = new Set(all.map(lib.keyOf));
+  for (const c of all) { c.saved_ = cloud.get(lib.keyOf(c)); }
+  waiting = all.filter(c => !c.saved_); const mb = all.reduce((n, c) => n + c.blob.size, 0), local = all.length;
   shelfUrls.forEach(URL.revokeObjectURL); shelfUrls = []; shown = [];
-  const now = new Set(clips.map(c => c.id)); all = all.filter(c => !now.has(c.id)); // the ones above aren't shown twice
+  const now = new Set(clips.map(c => c.id)); all = [...all.filter(c => !now.has(c.id)), ...remote.filter(f => !here.has(lib.keyOf(f)) && !gone.has(f.key)).map(f => ({ ...f, saved_: f }))]; // the ones above aren't shown twice
   $('library').hidden = !all.length; $('examples').hidden = !!all.length || !$('clips').hidden; // examples are for people with no clips yet
   $('tomine').hidden = !all.length; $('shelves').replaceChildren(); $('lsay').textContent = ''; calm($('dropall'));
-  const mb = all.reduce((n, c) => n + c.blob.size, 0);
-  $('lsub').textContent = `${count(all.length, 'clip')}, using ${size(mb)}. They’re kept in this browser on this device only. Clearing your browser data erases them, so save the ones you care about.`;
+  $('lsub').textContent = lib.signedIn() ? `${count(all.length, 'clip')}. ${waiting.length ? `${count(waiting.length, 'clip')} on this device ${waiting.length === 1 ? 'isn’t' : 'aren’t'} in your library yet.` : 'They’re all in your library, so you can open them on any device.'} The library deletes clips after 60 days unless you press Keep.`
+    : `${count(all.length, 'clip')}${local ? `, using ${size(mb)}` : ''}. They’re kept in this browser on this device only. Clearing your browser data erases them, so save the ones you care about.`;
+  showAccount();
   const streams = new Map();
   for (const c of all) { if (!streams.has(c.stream.id)) streams.set(c.stream.id, []); streams.get(c.stream.id).push(c); }
   const when = l => l[0].stream.day || new Date(l[0].stream.id - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -297,18 +305,93 @@ async function showLibrary() {
 function shelfCard(c) {
   const li = c.el = document.createElement('li'), v = document.createElement('video'), b = document.createElement('button'), x = document.createElement('button');
   li.innerHTML = '<div class="pic"></div><h4></h4><p class="how"></p><p></p>'; li.querySelector('h4').textContent = c.title; li.querySelector('.how').textContent = inWords(c.styles || {}); li.querySelector('p:not(.how)').textContent = c.victims;
-  c.url = URL.createObjectURL(c.blob); shelfUrls.push(c.url); c.more = []; c.btn = b; shown.push(c);
-  li.querySelector('.pic').append(v); player(v, c); v.removeAttribute('src'); near.observe(v); v.later = c.url;
+  c.more = []; c.btn = b; shown.push(c); player(v, c); v.removeAttribute('src');
+  if (c.blob) { c.url = URL.createObjectURL(c.blob); shelfUrls.push(c.url); li.querySelector('.pic').append(v); near.observe(v); v.later = c.url; }
+  else {
+    const q = document.createElement('div'), play = document.createElement('button'), big = document.createElement('b');
+    q.className = 'q'; big.textContent = c.title.split(',')[0]; play.type = 'button'; play.className = 'btn'; play.textContent = 'Play'; play.setAttribute('aria-label', 'Play ' + c.title); q.append(big, play); li.querySelector('.pic').append(q);
+    c.fetched = () => { c.url = URL.createObjectURL(c.blob); shelfUrls.push(c.url); v.src = c.url; q.replaceWith(v); };
+    play.onclick = async () => { play.disabled = true; play.textContent = 'Getting it'; try { await ensure(c); v.play().catch(() => { }); } catch (e) { play.disabled = false; play.textContent = 'Play'; trouble(e); } };
+  }
   b.className = 'btn'; b.type = 'button'; b.textContent = 'Save clip'; b.onclick = () => saveOne(c);
-  x.className = 'txt'; x.type = 'button'; twice(x, 'Delete', async () => { await shelf('readwrite', s => s.delete(c.id), 'clips'); showLibrary(); });
-  li.append(b, posting(c), x);
+  x.className = 'txt'; x.type = 'button'; twice(x, 'Delete', () => discard([c]));
+  li.append(b, posting(c));
+  if (c.saved_ && lib.signedIn()) {
+    const f = c.saved_, left = document.createElement('p'), k = document.createElement('button'); left.className = 'left'; k.type = 'button'; k.className = 'txt';
+    const show = () => { const d = Math.ceil((f.until - Date.now()) / 864e5); left.textContent = f.kept ? 'Kept. It won’t be deleted.' : d > 1 ? `The library deletes it in ${d} days` : 'The library deletes it within a day'; k.textContent = f.kept ? 'Stop keeping' : 'Keep'; left.classList.toggle('soon', !f.kept && d <= 7); };
+    k.onclick = async () => { k.disabled = true; try { await lib.keep(lib.keyOf(c), !f.kept); f.kept = !f.kept; show(); } catch (e) { trouble(e); } k.disabled = false; };
+    show(); li.append(left, k);
+  }
+  li.append(x);
   return li;
 }
 const near = new IntersectionObserver(l => { for (const e of l) if (e.isIntersecting) { near.unobserve(e.target); e.target.src = e.target.later; } }, { rootMargin: '600px' }); // a long list only loads what you scroll to
 /** A delete button that has to be pressed twice. */
-function twice(b, text, act) { b.words = text; calm(b); b.onclick = () => { if (!b.sure) { b.sure = true; b.textContent = 'Press again to delete for good'; b.timer = setTimeout(calm, 5000, b); } else { calm(b); act().catch(e => { console.error(e); said('That didn’t delete. Refresh the page and try again.'); }); } }; }
+function twice(b, text, act) { b.words = text; calm(b); b.onclick = () => { if (!b.sure) { b.sure = true; b.textContent = 'Press again to delete for good'; b.timer = setTimeout(calm, 5000, b); } else { calm(b); act().catch(e => { console.error(e); e instanceof lib.NeedSignIn ? trouble(e) : said('That didn’t delete. Refresh the page and try again.'); }); } }; }
 function calm(b) { clearTimeout(b.timer); b.sure = false; b.textContent = b.words; }
-twice($('dropall'), 'Delete all', async () => { const ids = seen(shown).map(c => c.id); await shelf('readwrite', s => { let q; for (const i of ids) q = s.delete(i); return q; }, 'clips'); showLibrary(); });
+twice($('dropall'), 'Delete all', () => discard(seen(shown)));
+/** Deletes from this browser, and from the library when it's there too. */
+async function discard(list) {
+  for (const c of list) {
+    if (c.saved_) { const key = lib.keyOf(c); await lib.remove(key); gone.add(key); remote = remote.filter(f => f.key !== key); }
+    if (c.id) await shelf('readwrite', s => s.delete(c.id), 'clips');
+  }
+  showLibrary();
+}
+
+// ---------- the account ----------
+let account = lib.name(), remote = [], waiting = [], gone = new Set(), sending = Promise.resolve(), toSend = 0; // account is the name that goes with their code, or empty
+const canSignIn = lib.ready();
+const cloudSays = t => { for (const p of document.querySelectorAll('.cloudsay')) { p.textContent = t; p.hidden = !t; } };
+/** Once it's in the library, it's never sent again by itself, so deleting it on another device sticks. */
+const sent = c => c.id && shelf('readwrite', s => s.put({ ...c, send: false, saved_: undefined, fetched: undefined, el: undefined, btn: undefined, more: undefined, url: undefined }), 'clips').catch(console.error);
+const trouble = e => { console.error(e); cloudSays(e.message); showAccount(); };
+/** Fetches a clip that's only in the library. */
+async function ensure(c) { if (!c.blob) { c.blob = await lib.download(lib.keyOf(c)); c.fetched?.(); } }
+function showAccount() {
+  if (!canSignIn) return;
+  const on = lib.signedIn();
+  $('acct').hidden = $('cloud').hidden = false;
+  $('acct').textContent = on ? 'Sign out' : 'Sign in';
+  $('cloudtext').textContent = on ? `Signed in as ${account}. New clips save to your library by themselves.` : account ? `Your sign-in ran out, ${account}. Sign in again to see your library.` : 'Got a library code? Sign in with it to open your clips on any device.';
+  $('codeform').hidden = on; $('move').hidden = !on || !waiting.length || toSend > 0; $('move').textContent = `Move ${count(waiting.length, 'clip')} to my library`;
+}
+async function connect() {
+  const code = $('code').value.trim(); cloudSays(code ? '' : 'Type your code first.'); if (!code) return $('code').focus();
+  $('signin').disabled = true;
+  try {
+    const who = await lib.signIn(code); $('code').value = '';
+    if (who !== account) { remote = []; gone.clear(); }
+    account = who; showAccount(); await refresh();
+    send(waiting.filter(c => c.send === account)); // this person's clips from while their sign-in had run out
+  } catch (e) { trouble(e); } finally { $('signin').disabled = false; }
+}
+let looked = 0;
+async function refresh() { looked = Date.now(); const who = account, l = await lib.list(); if (who !== account) return; remote = l; await showLibrary(); }
+/** Sends clips one at a time. A clip that's already there is skipped. */
+function send(list) {
+  const who = account; toSend += list.length; if (list.length) showAccount();
+  for (const c of list) sending = sending.then(async () => {
+    if (who !== account) { if (!--toSend) showLibrary(); return; } // someone else signed in, or they signed out
+    try {
+      if (!remote.some(f => lib.keyOf(f) === lib.keyOf(c))) {
+        cloudSays(`Saving to your library. ${count(toSend, 'clip')} to go.`);
+        const { blob, id, ...rest } = c; const until = await lib.upload(c); if (who === account) remote.push({ ...rest, key: lib.keyOf(c), size: blob.size, until, kept: false });
+      }
+      if (c.send) { c.send = false; await sent(c); }
+      if (!--toSend) { cloudSays('Saved to your library.'); showLibrary(); }
+    } catch (e) { toSend--; trouble(e instanceof lib.NeedSignIn ? Error('Your sign-in ran out. Sign in again and the rest will save to your library.') : e); if (!toSend) showLibrary(); }
+  });
+}
+$('codeform').onsubmit = e => { e.preventDefault(); connect(); };
+$('move').onclick = () => send([...waiting]);
+$('acct').onclick = () => {
+  if (!lib.signedIn()) { $('cloud').scrollIntoView({ block: 'center' }); return $('code').focus({ preventScroll: true }); }
+  lib.signOut(); account = ''; remote = []; gone.clear(); cloudSays('Signed out. Clips in your library are still there.'); showLibrary();
+};
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && lib.signedIn() && !toSend && !stopper && Date.now() - looked > 3e4) refresh().catch(trouble); }); // clips added on another device
+showAccount(); if (lib.ready() && lib.signedIn()) refresh().then(() => send(waiting.filter(c => c.send === account))).catch(trouble);
+
 $('saveall').onclick = async () => { $('saveall').disabled = true; await save(seen(shown)); $('saveall').disabled = false; };
 showLibrary();
 
@@ -325,6 +408,11 @@ function posting(c) {
   for (const [name, link, next] of SITES) {
     const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = name;
     a.onclick = async e => {
+      if (!c.blob) { // it's only in the library, and phones need the video in hand before they'll share it
+        e.preventDefault(); note.textContent = 'Getting it from your library.';
+        try { await ensure(c); note.textContent = `Ready. Press ${name} again.`; } catch (x) { note.textContent = x.message; }
+        return;
+      }
       const f = new File([c.blob], fileName(c), { type: 'video/mp4' });
       if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) { // phones can hand the clip straight to the app
         e.preventDefault(); note.textContent = `Choose ${name} in the share menu.`;
@@ -343,7 +431,7 @@ function posting(c) {
   d.append(note);
   return d;
 }
-const safe = () => clips.every(c => !c.blob || c.saved || c.id);
+const safe = () => !toSend && clips.every(c => !c.blob || c.saved || c.id);
 $('again').onclick = () => {
   if (stopper || (!safe() && !confirm('Some clips aren’t saved yet. Clear them anyway?'))) return;
   wipe(); clear(); show('ready'); tell(''); file = video = null; $('file').value = ''; $('day').value = $('when').value = '';
