@@ -4,7 +4,8 @@ import { readIcon, countShots } from './judge.js?v=11';
 
 export const SETTINGS = {
   gap: 45,          // kills this many seconds apart share a clip
-  before: 3,        // seconds before the first kill
+  lead: 10,         // the clip starts this many seconds before the first kill, for build-up
+  before: 3,        // after a cut inside the clip, pick up this many seconds before the next kill
   after: 2.2,       // seconds after the last kill
   wait: 8,          // cut waits between kills longer than this
   same: 8,          // the same row seen again within this many seconds is one kill
@@ -250,7 +251,7 @@ export function namesSeen(v) {
 /** Parts of the recording to keep, as [start, end]. Long waits between kills are cut. */
 export function segments(run, v) {
   const s = SETTINGS, out = [], last = run.at(-1).t, end = Math.min(v.end, last + s.after);
-  let start = Math.max(v.start, run[0].t - s.before);
+  let start = Math.max(v.start, run[0].t - s.lead);
   run.slice(1).forEach((b, i) => { if (b.t - run[i].t > s.wait) { out.push([start, run[i].t + 1.4]); start = b.t - s.before; } });
   out.push([start, end]);
   return out.filter(p => p[1] - p[0] > .05);

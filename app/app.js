@@ -1,11 +1,11 @@
-import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=11';
+import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=12';
 import { favorites } from './judge.js?v=11';
 
 const $ = i => document.getElementById(i), pad = n => String(n).padStart(2, '0');
 const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };
-let file = null, video = null, stopper = null, clips = [], urls = [], savedAll = true;
+let file = null, video = null, stopper = null, clips = [], urls = [];
 $('me').value = store.get('clipsquire-name');
-$('quiet').checked = store.get('clipsquire-quiet') === 'on';
+$('quiet').checked = $('more').open = store.get('clipsquire-quiet') === 'on';
 $('quiet').onchange = () => store.set('clipsquire-quiet', $('quiet').checked ? 'on' : '');
 
 // ---------- choosing a recording ----------
@@ -16,7 +16,7 @@ function choose(f) {
   $('drop').classList.add('has'); $('fname').textContent = f.name; $('fsub').textContent = size(f.size) + '. Click to choose a different one';
   // OBS puts the start time in the file name
   const m = f.name.match(/(20\d\d)-(\d\d)-(\d\d)[ _T](\d\d)[-:.](\d\d)/);
-  if (m) $('when').value = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
+  if (m) { $('day').value = `${m[1]}-${m[2]}-${m[3]}`; $('when').value = `${m[4]}:${m[5]}`; }
 }
 $('file').onchange = e => choose(e.target.files[0]);
 addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
@@ -33,13 +33,15 @@ function tell(text, names = []) {
 
 // ---------- times ----------
 const into = t => { t = Math.max(0, Math.floor(t)); const h = t / 3600 | 0, m = (t / 60 | 0) % 60; return (h ? h + ':' + pad(m) : m) + ':' + pad(t % 60); };
+/** The date alone is enough. With the start time too, clips get the real clock time. */
 function at(t) {
-  const start = $('when').value ? new Date($('when').value) : null;
-  if (!start || isNaN(start)) return { show: into(t) + ' into the stream', file: into(t).replaceAll(':', '-') };
+  const day = $('day').value, time = $('when').value, start = day && time ? new Date(`${day}T${time}`) : null;
+  if (!start || isNaN(start)) return { show: into(t) + ' into the stream', date: day, file: 'at ' + into(t).replaceAll(':', '-') };
   const d = new Date(+start + t * 1000), clock = `${d.getHours() % 12 || 12}:${pad(d.getMinutes())} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
   return { show: clock, date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, file: clock.replace(':', '-') };
 }
-const fileName = c => { const a = at(c.run[0].t - video.start); return `${a.date ? a.date + ' ' : ''}${label(c.run.length)}${a.date ? ' ' : ' at '}${a.file}.mp4`; };
+const fileName = c => { if (c.name) return c.name; const a = at(c.run[0].t - video.start); return `${a.date ? a.date + ' ' : ''}${label(c.run.length)} ${a.file}.mp4`; };
+const nice = day => new Date(day + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
 // ---------- the road ----------
 const move = p => { $('path').style.setProperty('--p', p); document.title = p > 0 && p < 1 ? Math.round(p * 100) + '% | ClipSquire' : 'Make clips | ClipSquire'; };
@@ -61,6 +63,7 @@ async function run() {
   const me = $('me').value.trim();
   if (!file) return tell('Choose a recording first.');
   if (me.replace(/[^a-z0-9]/gi, '').length < 3) { tell('Type your name the way the killfeed shows it.'); return $('me').focus(); }
+  if ($('when').value && !$('day').value) { $('more').open = true; tell('Add the stream date too, or clear the start time.'); return $('day').focus(); }
   if (!window.VideoEncoder || !window.VideoDecoder || !window.OffscreenCanvas) return tell('This browser can’t cut video. Open this page in Chrome or Edge on a computer.');
   store.set('clipsquire-name', me);
   tell(''); wipe(); clear(); show('reading');
@@ -89,13 +92,13 @@ async function run() {
     }
     move(1);
     clips = group(kills).map(run => ({ run }));
-    cards(); savedAll = false;
-    $('head').textContent = 'Cutting your clips'; show('cutting'); $('clips').hidden = false;
+    cards(); const stream = { id: Date.now(), day: at(clips[0].run[0].t - video.start).date || '', file: file.name };
+    $('head').textContent = 'Cutting your clips'; show('cutting'); $('clips').hidden = false; $('examples').hidden = true;
     $('all').disabled = true; $('ctitle').textContent = count(clips.length, 'clip') + ' from ' + count(kills.length, 'kill'); $('clips').scrollIntoView();
     let made = 0;
     for (const c of clips) {
       $('stat').textContent = $('csub').textContent = `Cutting clip ${clips.indexOf(c) + 1} of ${clips.length}. ${quiet ? 'Taking out voices too, so this is slower.' : 'You can watch each one as soon as it’s ready.'}`;
-      try { const r = await cut(video, c.run, p => c.bar.value = p, s.signal, { quiet }); done(c, r); made++; }
+      try { const r = await cut(video, c.run, p => c.bar.value = p, s.signal, { quiet }); done(c, r); made++; await keep(c, stream); }
       catch (e) { if (e.name === 'AbortError') throw e; console.error(e); c.q.textContent = 'This one didn’t save. ' + e.message; }
     }
     finish(made);
@@ -113,7 +116,7 @@ const GROUPS = ['guns', 'utils', 'others'];
 /** One gun kill makes it a gun clip. */
 const groupOf = c => c.run.some(k => k.how?.kind === 'gun') ? 'guns' : c.run.some(k => k.how?.kind === 'util') ? 'utils' : 'others';
 const tidy = () => { for (const g of GROUPS) $(g).hidden = !$(g).querySelector('li'); };
-function wipe() { urls.forEach(URL.revokeObjectURL); urls = []; clips = []; savedAll = true; for (const g of GROUPS) { $(g).querySelector('ol').replaceChildren(); $(g).hidden = true; } $('favlist').replaceChildren(); $('favs').hidden = true; $('clips').hidden = true; }
+function wipe() { urls.forEach(URL.revokeObjectURL); urls = []; clips = []; for (const g of GROUPS) { $(g).querySelector('ol').replaceChildren(); $(g).hidden = true; } $('favlist').replaceChildren(); $('favs').hidden = true; $('clips').hidden = true; showLibrary(); }
 function cards() {
   for (const c of clips) {
     const li = c.el = document.createElement('li');
@@ -153,21 +156,21 @@ function showFavorites() {
   }
   $('favs').hidden = !$('favlist').children.length;
 }
-function saved(c) { c.saved = true; for (const b of [c.btn, ...c.more]) b.textContent = 'Save again'; savedAll = clips.every(c => c.saved || !c.blob); }
+function saved(c) { c.saved = true; for (const b of [c.btn, ...c.more]) b.textContent = 'Save again'; }
 function finish(made) {
   tidy(); showFavorites();
   show('done'); $('head').textContent = made ? 'Your clips are ready' : 'He couldn’t save these clips'; $('stat').textContent = made ? 'Watch them below and save the good ones.' : 'Update your browser, or try Chrome or Edge on a computer.'; $('last').textContent = '';
-  $('csub').textContent = made ? $('quiet').checked ? 'Voices were removed. Listen to each one before you post it, in case a trace is left.' : 'Watch them, then save the ones you want to post.' : ''; $('all').disabled = !made; $('ctitle').textContent = count(made, 'clip') + (made === 1 ? ' is' : ' are') + ' ready';
+  $('csub').textContent = made ? $('quiet').checked ? 'Voices were removed. Listen to each one before you post it, in case a trace is left.' + (kept() ? ' The clips are also kept in My clips on this page.' : '') : kept() ? 'Watch them, then save the ones you want to post. They’re also kept in My clips on this page.' : 'Watch them, then save the ones you want to post.' : ''; $('all').disabled = !made; $('ctitle').textContent = count(made, 'clip') + (made === 1 ? ' is' : ' are') + ' ready';
 }
 // ---------- where clips get saved ----------
 let canPick = !!window.showDirectoryPicker; const places = document.querySelectorAll('.where');
 let folder = null; // the folder you made or chose. Browsers that can't use one send clips to downloads
 /** The folder is kept in this browser, so it's still chosen next time. */
-const shelf = (mode, act) => new Promise((yes, no) => {
-  const o = indexedDB.open('clipsquire', 1);
-  o.onupgradeneeded = () => o.result.createObjectStore('kept');
-  o.onerror = () => no(o.error);
-  o.onsuccess = () => { const t = o.result.transaction('kept', mode), q = act(t.objectStore('kept')); t.oncomplete = () => { o.result.close(); yes(q.result); }; t.onerror = () => no(t.error); };
+const shelf = (mode, act, room = 'kept') => new Promise((yes, no) => {
+  const o = indexedDB.open('clipsquire', 2);
+  o.onupgradeneeded = () => { const d = o.result; if (!d.objectStoreNames.contains('kept')) d.createObjectStore('kept'); if (!d.objectStoreNames.contains('clips')) d.createObjectStore('clips', { keyPath: 'id', autoIncrement: true }); };
+  o.onerror = () => no(o.error); o.onblocked = () => no(Error('ClipSquire is open in another tab that needs a refresh.'));
+  o.onsuccess = () => { const d = o.result, t = d.transaction(room, mode), q = act(t.objectStore(room)); t.oncomplete = () => { d.close(); yes(q.result); }; t.onerror = t.onabort = () => { d.close(); no(t.error); }; };
 });
 function showPlace(note = '') {
   for (const p of places) {
@@ -201,19 +204,71 @@ async function put(c) {
 const download = c => { const a = document.createElement('a'); a.href = c.url; a.download = fileName(c); a.click(); saved(c); };
 let queue = Promise.resolve();
 /** Saves clips one after another, so two quick presses can't pick the same file name. */
+const said = t => $('csub').textContent = $('lsay').textContent = t; // whichever list you're looking at
 const save = list => queue = queue.then(async () => {
-  if (canPick && !folder && !await pickFolder() && canPick) return $('csub').textContent = 'Nothing was saved yet, because no folder was picked. Press save again, then make a folder or pick one.';
-  if (!folder) { for (const c of list) { download(c); if (list.length > 1) await new Promise(r => setTimeout(r, 400)); } return $('csub').textContent = `${count(list.length, 'clip')} sent to your downloads folder.`; }
+  if (canPick && !folder && !await pickFolder() && canPick) return said('Nothing was saved yet, because no folder was picked. Press save again, then make a folder or pick one.');
+  if (!folder) { for (const c of list) { download(c); if (list.length > 1) await new Promise(r => setTimeout(r, 400)); } return said(`${count(list.length, 'clip')} sent to your downloads folder.`); }
   try {
-    if (!await allowed()) return $('csub').textContent = `Not saved. Your browser needs your OK to use the “${folder.name}” folder. Press save again and allow it.`;
+    if (!await allowed()) return said(`Not saved. Your browser needs your OK to use the “${folder.name}” folder. Press save again and allow it.`);
     for (const c of list) await put(c);
-    $('csub').textContent = `${count(list.length, 'clip')} saved in your “${folder.name}” folder.`;
-  } catch (e) { console.error(e); $('csub').textContent = `That didn’t save to “${folder.name}”. The folder may have been moved, or the disk may be full. Press Change folder to pick another one.`; }
+    said(`${count(list.length, 'clip')} saved in your “${folder.name}” folder.`);
+  } catch (e) { console.error(e); said(`That didn’t save to “${folder.name}”. The folder may have been moved, or the disk may be full. Press Change folder to pick another one.`); }
 });
 const saveOne = c => save([c]);
 $('all').onclick = async () => {
   $('all').disabled = true; await save(clips.filter(c => c.blob)); $('all').disabled = false;
 };
+
+// ---------- My clips ----------
+let shelfUrls = [], shown = [];
+const kept = () => clips.some(c => c.id);
+/** Every finished clip is kept in this browser, so closing the page doesn't lose it. */
+async function keep(c, stream) {
+  c.name = fileName(c);
+  try {
+    c.id = await shelf('readwrite', s => s.add({ stream, name: c.name, title: c.el.querySelector('h4').textContent, victims: c.run.map(k => k.victim).join(', '), at: c.run[0].t - video.start, made: Date.now(), blob: c.blob }), 'clips');
+    navigator.storage?.persist?.().catch(() => { }); // ask the browser not to clear them when space runs low
+  } catch (e) { console.error(e); $('last').textContent = 'There wasn’t room to keep this clip in My clips. Save it before you close the page.'; }
+}
+let turn = 0;
+async function showLibrary() {
+  const mine = ++turn; let all = [];
+  try { all = await shelf('readonly', s => s.getAll(), 'clips'); } catch (e) { console.error(e); }
+  if (mine !== turn) return;
+  shelfUrls.forEach(URL.revokeObjectURL); shelfUrls = []; shown = [];
+  const now = new Set(clips.map(c => c.id)); all = all.filter(c => !now.has(c.id)); // the ones above aren't shown twice
+  $('library').hidden = !all.length; $('examples').hidden = !!all.length || !$('clips').hidden; // examples are for people with no clips yet
+  $('tomine').hidden = !all.length; $('shelves').replaceChildren(); $('lsay').textContent = ''; calm($('dropall'));
+  const mb = all.reduce((n, c) => n + c.blob.size, 0);
+  $('lsub').textContent = `${count(all.length, 'clip')}, using ${size(mb)}. They’re kept in this browser on this device only. Clearing your browser data erases them, so save the ones you care about.`;
+  const streams = new Map();
+  for (const c of all) { if (!streams.has(c.stream.id)) streams.set(c.stream.id, []); streams.get(c.stream.id).push(c); }
+  const when = l => l[0].stream.day || new Date(l[0].stream.id - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  for (const list of [...streams.values()].sort((a, b) => when(b).localeCompare(when(a)) || b[0].stream.id - a[0].stream.id)) {
+    const h = document.createElement('h3'), ol = document.createElement('ol'); h.className = 'sec'; ol.className = 'grid';
+    h.textContent = list[0].stream.day ? nice(list[0].stream.day) : 'Made ' + nice(when(list));
+    for (const c of list.sort((a, b) => a.at - b.at)) ol.append(shelfCard(c));
+    $('shelves').append(h, ol);
+  }
+}
+function shelfCard(c) {
+  const li = c.el = document.createElement('li'), v = document.createElement('video'), b = document.createElement('button'), x = document.createElement('button');
+  li.innerHTML = '<div class="pic"></div><h4></h4><p></p>'; li.querySelector('h4').textContent = c.title; li.querySelector('p').textContent = c.victims;
+  c.url = URL.createObjectURL(c.blob); shelfUrls.push(c.url); c.more = []; c.btn = b; shown.push(c);
+  li.querySelector('.pic').append(v); player(v, c); v.removeAttribute('src'); near.observe(v); v.later = c.url;
+  b.className = 'btn'; b.type = 'button'; b.textContent = 'Save clip'; b.onclick = () => saveOne(c);
+  x.className = 'txt'; x.type = 'button'; twice(x, 'Delete', async () => { await shelf('readwrite', s => s.delete(c.id), 'clips'); showLibrary(); });
+  li.append(b, posting(c), x);
+  return li;
+}
+const near = new IntersectionObserver(l => { for (const e of l) if (e.isIntersecting) { near.unobserve(e.target); e.target.src = e.target.later; } }, { rootMargin: '600px' }); // a long list only loads what you scroll to
+/** A delete button that has to be pressed twice. */
+function twice(b, text, act) { b.words = text; calm(b); b.onclick = () => { if (!b.sure) { b.sure = true; b.textContent = 'Press again to delete for good'; b.timer = setTimeout(calm, 5000, b); } else { calm(b); act().catch(e => { console.error(e); said('That didn’t delete. Refresh the page and try again.'); }); } }; }
+function calm(b) { clearTimeout(b.timer); b.sure = false; b.textContent = b.words; }
+twice($('dropall'), 'Delete all', async () => { const ids = shown.map(c => c.id); await shelf('readwrite', s => { let q; for (const i of ids) q = s.delete(i); return q; }, 'clips'); showLibrary(); });
+$('saveall').onclick = async () => { $('saveall').disabled = true; await save([...shown]); $('saveall').disabled = false; };
+showLibrary();
+
 // ---------- posting ----------
 const SITES = [
   ['Instagram', 'https://www.instagram.com/', 'Press Create, choose Post, then pick the clip.'],
@@ -245,11 +300,13 @@ function posting(c) {
   d.append(note);
   return d;
 }
+const safe = () => clips.every(c => !c.blob || c.saved || c.id);
 $('again').onclick = () => {
-  if (stopper || (!savedAll && !confirm('Some clips aren’t saved yet. Clear them anyway?'))) return;
-  wipe(); clear(); show('ready'); tell(''); file = video = null; $('file').value = ''; $('when').value = '';
+  if (stopper || (!safe() && !confirm('Some clips aren’t saved yet. Clear them anyway?'))) return;
+  wipe(); clear(); show('ready'); tell(''); file = video = null; $('file').value = ''; $('day').value = $('when').value = '';
   $('drop').classList.remove('has'); $('fname').textContent = 'Drop your recording here'; $('fsub').textContent = 'or click to choose the file'; scrollTo({ top: 0 });
 };
 $('stop').onclick = () => stopper?.abort();
 $('form').onsubmit = e => { e.preventDefault(); run(); };
-addEventListener('beforeunload', e => { if (stopper || !savedAll) e.preventDefault(); });
+document.querySelectorAll('#examples video').forEach(v => { v.onplay = () => document.querySelectorAll('video').forEach(o => o !== v && o.pause()); });
+addEventListener('beforeunload', e => { if (stopper || !safe()) e.preventDefault(); });
