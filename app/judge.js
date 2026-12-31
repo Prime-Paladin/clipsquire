@@ -67,15 +67,47 @@ const gun = k => k.how?.kind === 'gun';
 export function favorites(clips, most = 2) {
   const list = clips.map(c => {
     const g = c.run.filter(gun), low = f => Math.min(...g.map(k => k.how[f] ?? Infinity));
-    return { c, kills: c.run.length, rounds: low('rounds'), quick: low('quick'), heads: g.filter(k => k.how.headshot).length, walls: g.filter(k => k.how.wall).length };
+    return { c, kills: c.run.length, rounds: low('rounds'), quick: low('quick'), heads: g.filter(k => k.how.headshot).length, walls: g.filter(k => k.how.wall).length, blind: g.filter(k => k.how.blind).length };
   });
   const pick = (title, ok, score, why) => ({ title, picks: list.filter(ok).sort((a, b) => score(a) - score(b) || b.kills - a.kills).slice(0, most).map(x => ({ clip: x.c, why: why(x) })) });
   const s = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   return [
     pick('Most kills', x => x.kills > 1, x => -x.kills, x => s(x.kills, 'kill') + ' in one clip'),
-    pick('Wall-bangs', x => x.walls, x => -x.walls * 2 - x.kills, () => 'Looks like a kill through a wall'),
+    pick('Maybe wall-bangs', x => x.walls, x => -x.walls * 2 - x.kills, () => 'Might be a kill through a wall. Check it'),
+    pick('Flashed kills', x => x.blind, x => -x.blind * 2 - x.kills, () => 'You got this one while flashed'),
     pick('Fewest rounds fired', x => x.rounds <= 8, x => x.rounds - (x.kills - 1), x => `About ${s(x.rounds, 'round')} for the kill`),
     pick('Quick reaction time', x => x.quick <= .9, x => x.quick * (1 - .15 * (x.kills - 1)), x => `${Math.max(.1, x.quick).toFixed(1)} seconds from first shot to kill`),
     pick('Headshots', x => x.heads, x => -x.heads * 2 - x.kills, x => s(x.heads, 'headshot')),
   ].filter(f => f.picks.length);
 }
+
+/** True when the picture is close to solid white, the way a flashbang leaves it. d is a small RGBA picture. */
+export function whitedOut(d) {
+  let sum = 0, sq = 0; const n = d.length / 4;
+  for (let i = 0; i < d.length; i += 4) { const l = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += l; sq += l * l; }
+  const m = sum / n; return m > 200 && Math.sqrt(Math.max(0, sq / n - m * m)) < 30;
+}
+
+const H = k => k.how || {}, special = k => H(k).headshot || H(k).wall || H(k).blind || H(k).kind === 'util';
+/** How a kill was made. Every kill counts for at least one of these. */
+export const STYLES = [
+  ['head', 'Headshots', k => H(k).headshot],
+  ['body', 'Body shots', k => H(k).kind === 'gun' && !special(k)],
+  ['wall', 'Maybe wall-bangs', k => H(k).wall],
+  ['blind', 'Flashed kills', k => H(k).blind],
+  ['util', 'Util kills', k => H(k).kind === 'util'],
+  ['other', 'Couldn’t tell', k => H(k).kind !== 'gun' && !special(k)],
+];
+/** Extra things a clip can be narrowed to. */
+export const ONLY = [
+  ['multi', 'Multi-kills'],
+  ['few', '3 shots or fewer', k => H(k).rounds <= 3],
+  ['quick', 'Quick kills', k => H(k).quick <= .5],
+];
+/** How many kills in a clip count for each style. */
+export function stylesOf(run) {
+  const out = {};
+  for (const [id, , is] of [...STYLES, ...ONLY]) { const n = is ? run.filter(is).length : run.length > 1 ? run.length : 0; if (n) out[id] = n; }
+  return out;
+}
+export const inWords = t => [['head', 'headshot'], ['wall', 'maybe a wall-bang'], ['blind', 'flashed kill'], ['util', 'util kill']].filter(([id]) => t[id]).map(([id, w]) => t[id] > 1 ? id === 'wall' ? `maybe ${t[id]} wall-bangs` : `${t[id]} ${w}s` : w).join(', ').replace(/^./, c => c.toUpperCase());

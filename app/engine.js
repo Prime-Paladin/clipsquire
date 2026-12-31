@@ -1,6 +1,6 @@
 // Finds your kills in a recording and cuts vertical clips. Everything happens in this browser.
 import * as mb from './lib/mediabunny.min.mjs';
-import { readIcon, countShots } from './judge.js?v=11';
+import { readIcon, countShots, whitedOut } from './judge.js?v=12';
 
 export const SETTINGS = {
   gap: 45,          // kills this many seconds apart share a clip
@@ -197,6 +197,8 @@ export async function findKills(v, me, on, signal) {
 
 /** Adds rounds, quick and wall to a gun kill. Any of them can stay unset when the recording doesn't show it. */
 async function judge(v, k) {
+  // flashed right up to the kill: nobody could be seen, but that's not a wall-bang, and the bang spoils the shot count
+  if (await flashed(v, k)) { k.how.blind = true; return; }
   if (!v.audio) return;
   const a = Math.max(v.start, k.t - 3), rate = 48000, ctx = new OfflineAudioContext(1, Math.ceil((k.t + .1 - a) * rate), rate);
   for await (const { buffer, timestamp } of new mb.AudioBufferSink(v.audio).buffers(a, k.t + .1)) { const n = ctx.createBufferSource(); n.buffer = buffer; n.connect(ctx.destination); n.start(Math.max(0, timestamp - a), Math.max(0, a - timestamp)); }
@@ -208,6 +210,17 @@ async function judge(v, k) {
 
 /** A square around the crosshair, as a share of the picture's height. */
 const aim = (v, part) => { const side = Math.round(v.h * part); return { left: Math.round((v.w - side) / 2), top: Math.round((v.h - side) / 2), width: side, height: side }; };
+
+/** True when a flashbang had the screen white in the moments before the kill. */
+async function flashed(v, k) {
+  const times = [.7, .55, .4, .25, .1].map(t => Math.max(v.start, k.t - t)), c = new OffscreenCanvas(48, 48), g = c.getContext('2d', { willReadFrequently: true });
+  let white = 0;
+  for await (const f of new mb.CanvasSink(v.video, { crop: aim(v, .62), poolSize: 1 }).canvasesAtTimestamps(times)) {
+    if (!f) continue;
+    g.drawImage(f.canvas, 0, 0, 48, 48); white += whitedOut(g.getImageData(0, 0, 48, 48).data);
+  }
+  return white >= 2;
+}
 
 /** In how many of n moments someone could be seen near the crosshair. Stops looking once it reaches enough. */
 async function sightings(v, part, from, to, n, enough) {
@@ -224,7 +237,8 @@ async function sightings(v, part, from, to, n, enough) {
 /** True when nobody could be seen, near or far, while you were firing. Someone in plain view just before was probably downed first, so that doesn't count. */
 async function hidden(v, k, quick) {
   const from = k.t - Math.min(quick, 1.2) - .1, to = k.t - .1;
-  return !await sightings(v, .62, from, to, 10, 1) && !await sightings(v, .34, from, to, 10, 1) && await sightings(v, .62, k.t - 2.6, to, 14, 3) < 3;
+  return !await sightings(v, .62, from, to, 10, 1) && !await sightings(v, .34, from, to, 10, 1) && await sightings(v, .62, k.t - 2.6, to, 14, 3) < 3
+    && !await sightings(v, .34, k.t, Math.min(v.end, k.t + .4), 4, 1); // someone dropping right at your crosshair was in the open
 }
 
 export function group(kills) {

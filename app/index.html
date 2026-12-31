@@ -42,6 +42,10 @@ form{margin-top:26px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(
 .sw input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:var(--ivory);transition:transform .15s}
 .f .sw input:checked{background:var(--gold);border-color:var(--gold)}.sw input:checked::after{transform:translateX(26px);background:var(--ink)}
 .where{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}.paper .where{margin-top:14px}.where button{min-height:46px;padding:0 18px;border:2px solid currentColor;border-radius:6px;text-decoration:none}.where span{font-size:16px;overflow-wrap:anywhere}
+.filter{position:relative;width:max-content;max-width:100%;margin-top:28px;z-index:3}.filter summary{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 18px;border:2px solid var(--ink);border-radius:6px;font-weight:600;line-height:1.2;list-style:none;cursor:pointer}.filter summary::-webkit-details-marker{display:none}.filter summary::after{content:"";width:9px;height:9px;border:solid;border-width:0 3px 3px 0;transform:translateY(-3px) rotate(45deg)}.filter[open] summary::after{transform:translateY(3px) rotate(225deg)}.filter summary:hover{color:inherit;background:#e2d3b1}
+.menu{position:absolute;top:calc(100% + 6px);left:0;width:min(330px,calc(100vw - 36px));padding:16px 18px;border:2px solid var(--ink);border-radius:8px;background:#fbf5e7;box-shadow:0 10px 28px #1b1a1d40}.menu fieldset{margin:0;padding:0;border:0}.menu fieldset+fieldset{margin-top:12px;padding-top:12px;border-top:1px solid #cdbd98}.menu legend{padding:0;font-size:15px;color:#5b5141}
+.menu .sw{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:46px;font-weight:600;cursor:pointer}.menu .sw input{appearance:none;flex:none;position:relative;width:54px;height:30px;margin:0;border:2px solid var(--ink);border-radius:15px;background:#d8cbad;cursor:pointer;transition:background .15s}.menu .sw input::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:var(--ink);transition:transform .15s}.menu .sw input:checked{background:var(--gold)}.menu .sw input:checked::after{transform:translateX(24px)}
+.found{margin-top:10px;font-size:16px}.found:empty{display:none}.grid .how{font-weight:600}.grid .how:empty{display:none}
 .post{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.post b{flex-basis:100%;font-size:15px}.post a{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 9px;border:2px solid var(--ink);border-radius:6px;font-weight:600;font-size:15px;text-decoration:none}.post a:hover{background:var(--ink);color:var(--ivory)}.post p{flex-basis:100%;font-size:15px}
 .go{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
 .say{margin-top:14px;padding:12px 16px;border-radius:6px;background:var(--ivory);color:var(--ink);font-weight:600;max-width:none}
@@ -128,6 +132,7 @@ footer{padding:8px var(--side) 40px;display:flex;flex-wrap:wrap;gap:6px 24px;fon
 
 <section id="clips" class="paper" hidden>
   <div class="hd"><div><h2 id="ctitle"></h2><p id="csub" role="status"></p><div class="where" hidden><button class="txt" type="button">Create or choose a folder</button><span></span></div></div><div class="go"><button class="btn" id="all" type="button">Save all</button><button class="txt" id="again" type="button">Do another stream</button></div></div>
+  <details class="filter" id="cfilter" hidden></details>
   <div id="guns" hidden><h3 class="sec">Gun kills</h3><ol class="grid"></ol></div>
   <div id="utils" hidden><h3 class="sec">Util-Kills</h3><ol class="grid"></ol></div>
   <div id="others" hidden><h3 class="sec">Other kills</h3><ol class="grid"></ol></div>
@@ -144,7 +149,8 @@ footer{padding:8px var(--side) 40px;display:flex;flex-wrap:wrap;gap:6px 24px;fon
 </section>
 
 <section id="library" class="paper" hidden>
-  <div class="hd"><div><h2>My clips</h2><p id="lsub"></p><p id="lsay" role="status"></p></div><div class="go"><button class="btn" id="saveall" type="button">Save all</button><button class="txt" id="dropall" type="button"></button></div></div>
+  <div class="hd"><div><h2>My clips</h2><p id="lsub"></p><p id="lsay" role="status"></p></div><div class="go"><button class="btn" id="saveall" type="button">Save all</button><button class="txt drop-all" id="dropall" type="button"></button></div></div>
+  <details class="filter" id="lfilter" hidden></details>
   <div id="shelves"></div>
 </section>
 
@@ -162,6 +168,6 @@ footer{padding:8px var(--side) 40px;display:flex;flex-wrap:wrap;gap:6px 24px;fon
 </section>
 </main>
 <footer><p>© 2026 ClipSquire. Not affiliated with Twitch or Ubisoft. <a href="../privacy.html">Privacy policy</a></p><a href="lib/LICENSES.txt">Open-source licenses</a></footer>
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=14"></script>
 </body>
 </html>

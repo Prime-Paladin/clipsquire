@@ -1,5 +1,5 @@
-import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=12';
-import { favorites } from './judge.js?v=11';
+import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=13';
+import { favorites, STYLES, ONLY, stylesOf, inWords } from './judge.js?v=12';
 
 const $ = i => document.getElementById(i), pad = n => String(n).padStart(2, '0');
 const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };
@@ -115,15 +115,15 @@ const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const GROUPS = ['guns', 'utils', 'others'];
 /** One gun kill makes it a gun clip. */
 const groupOf = c => c.run.some(k => k.how?.kind === 'gun') ? 'guns' : c.run.some(k => k.how?.kind === 'util') ? 'utils' : 'others';
-const tidy = () => { for (const g of GROUPS) $(g).hidden = !$(g).querySelector('li'); };
-function wipe() { urls.forEach(URL.revokeObjectURL); urls = []; clips = []; for (const g of GROUPS) { $(g).querySelector('ol').replaceChildren(); $(g).hidden = true; } $('favlist').replaceChildren(); $('favs').hidden = true; $('clips').hidden = true; showLibrary(); }
+const tidy = () => { for (const g of GROUPS) $(g).hidden = !$(g).querySelector('li:not([hidden])'); };
+function wipe() { urls.forEach(URL.revokeObjectURL); urls = []; clips = []; for (const g of GROUPS) { $(g).querySelector('ol').replaceChildren(); $(g).hidden = true; } $('favlist').replaceChildren(); $('favs').hidden = true; $('clips').hidden = true; $('cfilter').hidden = true; showLibrary(); }
 function cards() {
   for (const c of clips) {
     const li = c.el = document.createElement('li');
-    li.innerHTML = '<div class="pic"><div class="q"><b></b><progress max="1" value="0" aria-label="Cutting"></progress></div></div><h4></h4><p></p>';
+    li.innerHTML = '<div class="pic"><div class="q"><b></b><progress max="1" value="0" aria-label="Cutting"></progress></div></div><h4></h4><p class="how"></p><p></p>'; c.styles = stylesOf(c.run); li.querySelector('.how').textContent = inWords(c.styles);
     c.q = li.querySelector('.q'); c.bar = li.querySelector('progress'); li.querySelector('b').textContent = label(c.run.length);
     li.querySelector('h4').textContent = `${label(c.run.length)}, ${at(c.run[0].t - video.start).show}`;
-    li.querySelector('p').textContent = c.run.map(k => k.victim).join(', ');
+    li.querySelector('p:not(.how)').textContent = c.run.map(k => k.victim).join(', ');
     $(groupOf(c)).querySelector('ol').append(li);
   }
   tidy();
@@ -159,6 +159,7 @@ function showFavorites() {
 function saved(c) { c.saved = true; for (const b of [c.btn, ...c.more]) b.textContent = 'Save again'; }
 function finish(made) {
   tidy(); showFavorites();
+  filters($('cfilter'), clips.filter(c => c.blob), on => { tidy(); $('favs').hidden = on || !$('favlist').children.length; });
   show('done'); $('head').textContent = made ? 'Your clips are ready' : 'He couldn’t save these clips'; $('stat').textContent = made ? 'Watch them below and save the good ones.' : 'Update your browser, or try Chrome or Edge on a computer.'; $('last').textContent = '';
   $('csub').textContent = made ? $('quiet').checked ? 'Voices were removed. Listen to each one before you post it, in case a trace is left.' + (kept() ? ' The clips are also kept in My clips on this page.' : '') : kept() ? 'Watch them, then save the ones you want to post. They’re also kept in My clips on this page.' : 'Watch them, then save the ones you want to post.' : ''; $('all').disabled = !made; $('ctitle').textContent = count(made, 'clip') + (made === 1 ? ' is' : ' are') + ' ready';
 }
@@ -216,8 +217,46 @@ const save = list => queue = queue.then(async () => {
 });
 const saveOne = c => save([c]);
 $('all').onclick = async () => {
-  $('all').disabled = true; await save(clips.filter(c => c.blob)); $('all').disabled = false;
+  $('all').disabled = true; await save(clips.filter(c => c.blob && !c.el.hidden)); $('all').disabled = false;
 };
+
+// ---------- filters ----------
+const seen = list => list.filter(c => !c.el.hidden);
+/** The drop-down menu. Turning a style off hides clips that have nothing else to show. */
+function filters(box, list, changed) {
+  const off = new Set(), only = new Set(), has = id => list.filter(c => c.styles?.[id]).length, old = list.filter(c => !c.styles).length;
+  const save = box.closest('section').querySelector('.hd .btn'), drop = box.closest('section').querySelector('.drop-all');
+  const open = document.createElement('summary'), panel = document.createElement('div'), note = document.createElement('p'), switches = [];
+  panel.className = 'menu'; note.className = 'found'; note.setAttribute('role', 'status');
+  const row = (id, name, set, on) => {
+    const l = document.createElement('label'), t = document.createElement('span'), i = document.createElement('input');
+    l.className = 'sw'; t.textContent = `${name} (${has(id)})`; i.type = 'checkbox'; i.checked = on; i.setAttribute('role', 'switch');
+    i.onchange = () => { i.checked === on ? set.delete(id) : set.add(id); update(); }; switches.push([i, on]); l.append(t, i); return l;
+  };
+  const part = (title, rows) => { if (!rows.length) return; const f = document.createElement('fieldset'), g = document.createElement('legend'); g.textContent = title; f.append(g, ...rows); panel.append(f); };
+  part('Kinds of kills', STYLES.filter(([id]) => has(id)).map(([id, name]) => row(id, name, off, true)));
+  part('Only show', ONLY.filter(([id]) => has(id)).map(([id, name]) => row(id, name, only, false)));
+  const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'txt'; reset.textContent = 'Show everything';
+  reset.onclick = () => { off.clear(); only.clear(); for (const [i, on] of switches) i.checked = on; update(); }; panel.append(reset);
+  function update() {
+    const on = off.size + only.size > 0;
+    for (const c of list) {
+      const s = c.styles || {};
+      c.el.hidden = on && (!STYLES.some(([id]) => s[id] && !off.has(id)) || [...only].some(id => !s[id]));
+      if (c.el.hidden) c.el.querySelector('video')?.pause();
+    }
+    const n = seen(list).length; open.textContent = on ? `Filter clips: ${n} of ${list.length} showing` : 'Filter clips';
+    save.textContent = on ? `Save these ${n}` : 'Save all'; save.disabled = !n;
+    changed(on);
+    if (drop) { drop.words = on ? `Delete these ${n}` : 'Delete all'; calm(drop); drop.disabled = !n; }
+    reset.hidden = !on;
+    note.textContent = !on ? '' : [!n && 'No clips match. Turn something back on.', has('wall') && !off.has('wall') && n && 'He can’t be sure about wall-bangs, so check those.', old && `${count(old, 'older clip')} made before filters can’t be sorted.`].filter(Boolean).join(' ');
+  }
+  box.replaceChildren(open, panel); box.open = false; box.hidden = !switches.length;
+  (box.nextElementSibling?.className === 'found' ? box.nextElementSibling : null)?.remove(); box.after(note); update();
+}
+addEventListener('click', e => document.querySelectorAll('.filter[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
+addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.filter[open]').forEach(d => { d.open = false; d.querySelector('summary').focus(); }); });
 
 // ---------- My clips ----------
 let shelfUrls = [], shown = [];
@@ -226,7 +265,7 @@ const kept = () => clips.some(c => c.id);
 async function keep(c, stream) {
   c.name = fileName(c);
   try {
-    c.id = await shelf('readwrite', s => s.add({ stream, name: c.name, title: c.el.querySelector('h4').textContent, victims: c.run.map(k => k.victim).join(', '), at: c.run[0].t - video.start, made: Date.now(), blob: c.blob }), 'clips');
+    c.id = await shelf('readwrite', s => s.add({ stream, name: c.name, title: c.el.querySelector('h4').textContent, victims: c.run.map(k => k.victim).join(', '), at: c.run[0].t - video.start, made: Date.now(), styles: c.styles, blob: c.blob }), 'clips');
     navigator.storage?.persist?.().catch(() => { }); // ask the browser not to clear them when space runs low
   } catch (e) { console.error(e); $('last').textContent = 'There wasn’t room to keep this clip in My clips. Save it before you close the page.'; }
 }
@@ -250,10 +289,14 @@ async function showLibrary() {
     for (const c of list.sort((a, b) => a.at - b.at)) ol.append(shelfCard(c));
     $('shelves').append(h, ol);
   }
+  filters($('lfilter'), shown, () => {
+    calm($('dropall'));
+    for (const ol of $('shelves').querySelectorAll('ol')) ol.hidden = ol.previousSibling.hidden = !ol.querySelector('li:not([hidden])');
+  });
 }
 function shelfCard(c) {
   const li = c.el = document.createElement('li'), v = document.createElement('video'), b = document.createElement('button'), x = document.createElement('button');
-  li.innerHTML = '<div class="pic"></div><h4></h4><p></p>'; li.querySelector('h4').textContent = c.title; li.querySelector('p').textContent = c.victims;
+  li.innerHTML = '<div class="pic"></div><h4></h4><p class="how"></p><p></p>'; li.querySelector('h4').textContent = c.title; li.querySelector('.how').textContent = inWords(c.styles || {}); li.querySelector('p:not(.how)').textContent = c.victims;
   c.url = URL.createObjectURL(c.blob); shelfUrls.push(c.url); c.more = []; c.btn = b; shown.push(c);
   li.querySelector('.pic').append(v); player(v, c); v.removeAttribute('src'); near.observe(v); v.later = c.url;
   b.className = 'btn'; b.type = 'button'; b.textContent = 'Save clip'; b.onclick = () => saveOne(c);
@@ -265,8 +308,8 @@ const near = new IntersectionObserver(l => { for (const e of l) if (e.isIntersec
 /** A delete button that has to be pressed twice. */
 function twice(b, text, act) { b.words = text; calm(b); b.onclick = () => { if (!b.sure) { b.sure = true; b.textContent = 'Press again to delete for good'; b.timer = setTimeout(calm, 5000, b); } else { calm(b); act().catch(e => { console.error(e); said('That didn’t delete. Refresh the page and try again.'); }); } }; }
 function calm(b) { clearTimeout(b.timer); b.sure = false; b.textContent = b.words; }
-twice($('dropall'), 'Delete all', async () => { const ids = shown.map(c => c.id); await shelf('readwrite', s => { let q; for (const i of ids) q = s.delete(i); return q; }, 'clips'); showLibrary(); });
-$('saveall').onclick = async () => { $('saveall').disabled = true; await save([...shown]); $('saveall').disabled = false; };
+twice($('dropall'), 'Delete all', async () => { const ids = seen(shown).map(c => c.id); await shelf('readwrite', s => { let q; for (const i of ids) q = s.delete(i); return q; }, 'clips'); showLibrary(); });
+$('saveall').onclick = async () => { $('saveall').disabled = true; await save(seen(shown)); $('saveall').disabled = false; };
 showLibrary();
 
 // ---------- posting ----------
