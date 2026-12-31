@@ -129,8 +129,8 @@ function done(c, { blob }) {
   c.blob = blob; const v = document.createElement('video'), b = document.createElement('button');
   c.url = URL.createObjectURL(blob); urls.push(c.url); player(v, c);
   c.q.replaceWith(v); b.className = 'btn'; b.type = 'button'; b.textContent = 'Save clip';
-  b.onclick = () => { const a = document.createElement('a'); a.href = c.url; a.download = fileName(c); a.click(); saved(c); };
-  c.btn = b; c.more = []; c.el.append(b);
+  b.onclick = () => saveOne(c);
+  c.btn = b; c.more = []; c.el.append(b, posting(c));
 }
 function player(v, c) {
   v.src = c.url; v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('aria-label', c.el.querySelector('h4').textContent);
@@ -147,7 +147,7 @@ function showFavorites() {
       li.innerHTML = '<div class="pic"></div><h5></h5><p></p>'; player(v, c); li.querySelector('.pic').append(v);
       li.querySelector('h5').textContent = c.el.querySelector('h4').textContent; li.querySelector('p').textContent = why;
       b.className = 'btn'; b.type = 'button'; b.textContent = c.saved ? 'Save again' : 'Save clip'; b.onclick = () => c.btn.click();
-      c.more.push(b); li.append(b); ol.append(li);
+      c.more.push(b); li.append(b, posting(c)); ol.append(li);
     }
     d.append(h, ol); $('favlist').append(d);
   }
@@ -159,22 +159,92 @@ function finish(made) {
   show('done'); $('head').textContent = made ? 'Your clips are ready' : 'He couldn’t save these clips'; $('stat').textContent = made ? 'Watch them below and save the good ones.' : 'Update your browser, or try Chrome or Edge on a computer.'; $('last').textContent = '';
   $('csub').textContent = made ? $('quiet').checked ? 'Voices were removed. Listen to each one before you post it, in case a trace is left.' : 'Watch them, then save the ones you want to post.' : ''; $('all').disabled = !made; $('ctitle').textContent = count(made, 'clip') + (made === 1 ? ' is' : ' are') + ' ready';
 }
+// ---------- where clips get saved ----------
+let canPick = !!window.showDirectoryPicker; const places = document.querySelectorAll('.where');
+let folder = null; // the folder you made or chose. Browsers that can't use one send clips to downloads
+/** The folder is kept in this browser, so it's still chosen next time. */
+const shelf = (mode, act) => new Promise((yes, no) => {
+  const o = indexedDB.open('clipsquire', 1);
+  o.onupgradeneeded = () => o.result.createObjectStore('kept');
+  o.onerror = () => no(o.error);
+  o.onsuccess = () => { const t = o.result.transaction('kept', mode), q = act(t.objectStore('kept')); t.oncomplete = () => { o.result.close(); yes(q.result); }; t.onerror = () => no(t.error); };
+});
+function showPlace(note = '') {
+  for (const p of places) {
+    p.hidden = !canPick;
+    p.querySelector('button').textContent = folder ? 'Change folder' : 'Create or choose a folder';
+    p.querySelector('span').textContent = note || (folder ? `Clips save to your “${folder.name}” folder.` : 'Make a new folder in the window that opens, or pick one you have. Your clips go right in it.');
+  }
+}
+let granted = false; // whether the browser lets the page use the folder right now
+async function pickFolder() {
+  let dir; try { dir = await showDirectoryPicker({ mode: 'readwrite', startIn: 'videos', id: 'clips' }); }
+  catch (e) { if (e.name !== 'AbortError') { console.error(e); canPick = false; showPlace(); } return false; } // no folder window here, so use downloads
+  folder = dir; granted = true; showPlace(); shelf('readwrite', s => s.put(dir, 'folder')).catch(() => { });
+  return true;
+}
+for (const p of places) p.querySelector('button').onclick = pickFolder;
+showPlace();
+if (canPick) shelf('readonly', s => s.get('folder')).then(d => { if (d && !folder) { folder = d; showPlace(); d.queryPermission({ mode: 'readwrite' }).then(p => { granted ||= folder === d && p === 'granted'; }).catch(() => { }); } }).catch(() => { });
+
+/** After the page is reopened, the browser asks once before it lets the page use the folder again. */
+const allowed = async () => granted = (await folder.queryPermission({ mode: 'readwrite' })) === 'granted' || (await folder.requestPermission({ mode: 'readwrite' })) === 'granted';
+async function put(c) {
+  let n = c.file;
+  if (c.dir !== folder) { // saving again replaces this clip's own file, never someone else's
+    n = fileName(c);
+    for (let i = 2; await folder.getFileHandle(n).then(() => true, e => { if (e.name === 'NotFoundError') return false; if (e.name === 'TypeMismatchError') return true; throw e; }); i++) n = fileName(c).replace('.mp4', ` ${i}.mp4`);
+  }
+  const w = await (await folder.getFileHandle(n, { create: true })).createWritable(); await w.write(c.blob); await w.close();
+  c.dir = folder; c.file = n; saved(c);
+}
+const download = c => { const a = document.createElement('a'); a.href = c.url; a.download = fileName(c); a.click(); saved(c); };
+let queue = Promise.resolve();
+/** Saves clips one after another, so two quick presses can't pick the same file name. */
+const save = list => queue = queue.then(async () => {
+  if (canPick && !folder && !await pickFolder() && canPick) return $('csub').textContent = 'Nothing was saved yet, because no folder was picked. Press save again, then make a folder or pick one.';
+  if (!folder) { for (const c of list) { download(c); if (list.length > 1) await new Promise(r => setTimeout(r, 400)); } return $('csub').textContent = `${count(list.length, 'clip')} sent to your downloads folder.`; }
+  try {
+    if (!await allowed()) return $('csub').textContent = `Not saved. Your browser needs your OK to use the “${folder.name}” folder. Press save again and allow it.`;
+    for (const c of list) await put(c);
+    $('csub').textContent = `${count(list.length, 'clip')} saved in your “${folder.name}” folder.`;
+  } catch (e) { console.error(e); $('csub').textContent = `That didn’t save to “${folder.name}”. The folder may have been moved, or the disk may be full. Press Change folder to pick another one.`; }
+});
+const saveOne = c => save([c]);
 $('all').onclick = async () => {
-  const ready = clips.filter(c => c.blob);
-  if (window.showDirectoryPicker) {
-    let dir; try { dir = await showDirectoryPicker({ mode: 'readwrite', startIn: 'videos', id: 'clips' }); } catch { return; }
-    $('all').disabled = true;
-    try {
-      const used = new Set();
-      for (const c of ready) {
-        let n = fileName(c); for (let i = 2; used.has(n); i++) n = fileName(c).replace('.mp4', ` ${i}.mp4`); used.add(n);
-        const w = await (await dir.getFileHandle(n, { create: true })).createWritable(); await w.write(c.blob); await w.close(); saved(c);
-      }
-      $('csub').textContent = `${count(ready.length, 'clip')} saved in ${dir.name}.`;
-    } catch (e) { $('csub').textContent = 'Those didn’t save. Pick a different folder, or save them one at a time.'; }
-    $('all').disabled = false;
-  } else for (const c of ready) { c.btn.click(); await new Promise(r => setTimeout(r, 400)); }
+  $('all').disabled = true; await save(clips.filter(c => c.blob)); $('all').disabled = false;
 };
+// ---------- posting ----------
+const SITES = [
+  ['Instagram', 'https://www.instagram.com/', 'Press Create, choose Post, then pick the clip.'],
+  ['Facebook', 'https://www.facebook.com/reels/create', 'Pick the clip there.'],
+  ['TikTok', 'https://www.tiktok.com/tiktokstudio/upload', 'Pick the clip there.'],
+];
+/** Buttons that take a clip to each site. A website can't put a video on your account by itself, so you always press the last button. */
+function posting(c) {
+  const d = document.createElement('div'), note = document.createElement('p');
+  d.className = 'post'; d.innerHTML = '<b>Post to</b>'; note.setAttribute('role', 'status');
+  for (const [name, link, next] of SITES) {
+    const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = name;
+    a.onclick = async e => {
+      const f = new File([c.blob], fileName(c), { type: 'video/mp4' });
+      if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) { // phones can hand the clip straight to the app
+        e.preventDefault(); note.textContent = `Choose ${name} in the share menu.`;
+        try { await navigator.share({ files: [f] }); note.textContent = ''; }
+        catch (x) { note.textContent = x.name === 'AbortError' ? '' : `Your phone couldn’t share it. Save the clip, then add it in ${name}.`; }
+        return;
+      }
+      const wait = !c.saved && canPick && !granted; // the browser has to ask you something first, so stay on this page
+      if (wait) e.preventDefault();
+      if (!c.saved) await save([c]);
+      if (!c.saved) return note.textContent = 'The clip didn’t save, so there’s nothing to post yet. Press Save clip and try again.';
+      note.textContent = `${wait ? `Saved. Press ${name} again to open it. ` : ''}${next} It’s “${c.file || fileName(c)}” in your ${c.dir ? `“${c.dir.name}”` : 'downloads'} folder.`;
+    };
+    d.append(a);
+  }
+  d.append(note);
+  return d;
+}
 $('again').onclick = () => {
   if (stopper || (!savedAll && !confirm('Some clips aren’t saved yet. Clear them anyway?'))) return;
   wipe(); clear(); show('ready'); tell(''); file = video = null; $('file').value = ''; $('when').value = '';

@@ -41,6 +41,8 @@ form{margin-top:26px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(
 .f .sw input{appearance:none;flex:none;position:relative;width:60px;height:34px;min-height:0;margin:0;padding:0;border:2px solid #8db2c4;border-radius:17px;background:var(--night);cursor:pointer;transition:background .15s}
 .sw input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:var(--ivory);transition:transform .15s}
 .f .sw input:checked{background:var(--gold);border-color:var(--gold)}.sw input:checked::after{transform:translateX(26px);background:var(--ink)}
+.where{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}#clips .where{margin-top:14px}.where button{min-height:46px;padding:0 18px;border:2px solid currentColor;border-radius:6px;text-decoration:none}.where span{font-size:16px;overflow-wrap:anywhere}
+.post{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.post b{flex-basis:100%;font-size:15px}.post a{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 9px;border:2px solid var(--ink);border-radius:6px;font-weight:600;font-size:15px;text-decoration:none}.post a:hover{background:var(--ink);color:var(--ivory)}.post p{flex-basis:100%;font-size:15px}
 .go{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
 .say{margin-top:14px;padding:12px 16px;border-radius:6px;background:var(--ivory);color:var(--ink);font-weight:600;max-width:none}
 .names{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.names button{min-height:44px;padding:0 16px;font-size:16px}
@@ -93,6 +95,7 @@ footer{padding:8px var(--side) 40px;display:flex;flex-wrap:wrap;gap:6px 24px;fon
           <label>Your name in the killfeed<input id="me" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40"></label>
           <label>When the stream started<small>Optional. Puts the real date and time on each clip.</small><input id="when" type="datetime-local"></label>
           <label class="sw"><span>Remove voices<small id="quietnote">Takes out you, your teammates and any other talking. Game sound stays.</small></span><input type="checkbox" role="switch" id="quiet" aria-describedby="quietnote"></label>
+          <div class="where" hidden><button class="txt" type="button">Create or choose a folder</button><span></span></div>
           <div class="go"><button class="btn" id="make">Make clips</button></div>
         </div>
       </form>
@@ -110,7 +113,7 @@ footer{padding:8px var(--side) 40px;display:flex;flex-wrap:wrap;gap:6px 24px;fon
 </section>
 
 <section id="clips" hidden>
-  <div class="hd"><div><h2 id="ctitle"></h2><p id="csub"></p></div><div class="go"><button class="btn" id="all" type="button">Save all</button><button class="txt" id="again" type="button">Do another stream</button></div></div>
+  <div class="hd"><div><h2 id="ctitle"></h2><p id="csub" role="status"></p><div class="where" hidden><button class="txt" type="button">Create or choose a folder</button><span></span></div></div><div class="go"><button class="btn" id="all" type="button">Save all</button><button class="txt" id="again" type="button">Do another stream</button></div></div>
   <div id="guns" hidden><h3 class="sec">Gun kills</h3><ol class="grid"></ol></div>
   <div id="utils" hidden><h3 class="sec">Util-Kills</h3><ol class="grid"></ol></div>
   <div id="others" hidden><h3 class="sec">Other kills</h3><ol class="grid"></ol></div>
@@ -126,10 +129,11 @@ footer{padding:8px var(--side) 40px;display:flex;flex-wrap:wrap;gap:6px 24px;fon
     <li>Use Chrome or Edge on a computer.</li>
     <li>Type your name exactly as the killfeed shows it.</li>
     <li>Keep this tab open while he works. You can use other tabs.</li>
+    <li>The first time you save, make a folder or pick one. Every clip goes in it, and he remembers it next time.</li>
     <li>Save the clips you like before you close the page. They aren’t kept anywhere else.</li></ul></div>
 </section>
 </main>
 <footer><p>© 2026 ClipSquire. Not affiliated with Twitch or Ubisoft. <a href="../privacy.html">Privacy policy</a></p><a href="lib/LICENSES.txt">Open-source licenses</a></footer>
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>
