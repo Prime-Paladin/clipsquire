@@ -1,5 +1,5 @@
-import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=13';
-import { favorites, STYLES, ONLY, stylesOf, inWords } from './judge.js?v=12';
+import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=14';
+import { favorites, STYLES, ONLY, stylesOf, inWords } from './judge.js?v=13';
 
 const $ = i => document.getElementById(i), pad = n => String(n).padStart(2, '0');
 const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };

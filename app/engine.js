@@ -1,6 +1,6 @@
 // Finds your kills in a recording and cuts vertical clips. Everything happens in this browser.
 import * as mb from './lib/mediabunny.min.mjs';
-import { readIcon, countShots, whitedOut } from './judge.js?v=12';
+import { readIcon, countShots, whitedOut } from './judge.js?v=13';
 
 export const SETTINGS = {
   gap: 45,          // kills this many seconds apart share a clip

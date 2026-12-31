@@ -1,10 +1,10 @@
 // Works out how each kill happened: gun or gadget, headshot, rounds fired, speed, and wall-bangs.
 
-const N = 12, WHITE = 140;
+const N = 12, LEVELS = [.5, .6, .42, .7, .34];
 
 /** Splits a killfeed row into the pieces with clear space between them. Sizes are in row heights. */
-function pieces(d, w, h) {
-  const on = (x, y) => { const j = (y * w + x) * 4; return Math.min(d[j], d[j + 1], d[j + 2]) > WHITE; };
+function pieces(d, w, h, white) {
+  const on = (x, y) => { const j = (y * w + x) * 4; return Math.min(d[j], d[j + 1], d[j + 2]) > white; };
   const out = []; let s = -1, e = -1;
   for (let x = 0; x <= w; x++) {
     let n = 0; if (x < w) for (let y = 0; y < h; y++) n += on(x, y);
@@ -45,10 +45,21 @@ export function readIcon(pic, name, me) {
   const tall = name[3] - name[2], z = 48 / tall, h = 40, top = (name[2] + name[3]) / 2 - tall * .42;
   const w = Math.min(1100, Math.round((pic.width - name[0]) * z)), c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high'; g.drawImage(pic, name[0], top, w / z, tall * .84, 0, 0, w, h);
-  const p = pieces(g.getImageData(0, 0, w, h).data, w, h), i = p.findIndex(k => k.w > Math.max(.9, me.length * .3)), icon = p[i + 1];
-  if (i < 0 || !icon || icon.w > 6) return { kind: null, headshot: false };
+  const d = g.getImageData(0, 0, w, h).data; let p, i, icon;
+  // a faded row or a bright room can hide the symbol, so look again at other brightnesses before giving up
+  // white is measured against this row's own lettering and background, so faded and washed-out rows still work
+  const lum = []; for (let q = 0; q < d.length; q += 4) lum.push(Math.min(d[q], d[q + 1], d[q + 2]));
+  lum.sort((a, b) => a - b); const dark = lum[lum.length * .35 | 0], lit = lum[lum.length * .975 | 0];
+  for (const share of LEVELS) {
+    const white = dark + (lit - dark) * share;
+    p = pieces(d, w, h, white); i = p.findIndex(k => k.w > Math.max(.9, me.length * .3)); icon = p[i + 1];
+    if (i >= 0 && icon && icon.w <= 6 && icon.w >= .3 && p[i + 2]) break; // there has to be a name after it
+    icon = null;
+  }
+  if (!icon) return { kind: null, headshot: false };
+  // any symbol that isn't a gun is a gadget
   const kind = icon.w >= 1.9 || isPistol(icon) ? 'gun' : 'util';
-  return { kind, headshot: kind === 'gun' && !!p[i + 2] && isRing(p[i + 2]) };
+  return { kind, headshot: kind === 'gun' && isRing(p[i + 2]) };
 }
 
 /** Counts the shots in the last burst before a kill, from sharp jumps in the sound. at is the kill, in seconds into d. */
