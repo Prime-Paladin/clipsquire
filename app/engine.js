@@ -6,7 +6,7 @@ export const SETTINGS = {
   gap: 45,          // kills this many seconds apart share a clip
   lead: 10,         // the clip starts this many seconds before the first kill, for build-up
   before: 3,        // after a cut inside the clip, pick up this many seconds before the next kill
-  after: 2.2,       // seconds after the last kill
+  after: 10,        // seconds after the last kill, the last 1.5 of them fading out
   wait: 8,          // cut waits between kills longer than this
   same: 8,          // the same row seen again within this many seconds is one kill
   match: .72,       // how close the name has to be
@@ -15,7 +15,7 @@ export const SETTINGS = {
 };
 export const label = n => n === 5 ? 'Ace' : n + 'K';
 const W = 1080, H = 1920;
-const BLEND = .45, END = 2.4; // seconds one shot melts into the next, and seconds of the closing card
+const BLEND = .45, OUT = 1.5, END = 3.5; // seconds one shot melts into the next, the game fades to black, and the closing card lasts (fade included)
 
 // ---------- names ----------
 
@@ -275,7 +275,8 @@ async function sound(v, shots, total, signal) {
   const rate = 48000, ctx = new OfflineAudioContext(2, Math.ceil(total * rate), rate), sink = new mb.AudioBufferSink(v.audio);
   for (const [i, s] of shots.entries()) {
     const vol = ctx.createGain(), g = vol.gain, end = s.at + s.b - s.a;
-    g.setValueAtTime(0, s.at); g.linearRampToValueAtTime(1, s.at + (i ? BLEND : .03)); g.setValueAtTime(1, end - BLEND); g.linearRampToValueAtTime(0, end);
+    g.setValueAtTime(0, s.at); g.linearRampToValueAtTime(1, s.at + (i ? BLEND : .03)); const down = i < shots.length - 1 ? BLEND : Math.min(OUT, (s.b - s.a) / 2);
+    g.setValueAtTime(1, end - down); g.linearRampToValueAtTime(0, end);
     vol.connect(ctx.destination);
     for await (const { buffer, timestamp } of sink.buffers(s.a, s.b)) {
       stop(signal);
@@ -321,7 +322,8 @@ async function closing() {
   g.restore();
   g.lineWidth = 14; g.strokeStyle = '#e0a92a'; g.beginPath(); g.arc(R, R, R - 8, 0, 7); g.stroke();
   return (g, t) => {
-    g.globalAlpha = smooth(t / BLEND); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    g.globalAlpha = smooth(t / OUT); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    t -= OUT - .5; if (t < 0) { g.globalAlpha = 1; return; } // the squire comes in as the last of the game goes dark
     const p = clamp((t - .2) / .5), q = p - 1, pop = 1 + 2.2 * q ** 3 + 1.2 * q ** 2, z = .7 + .3 * pop; // grows a touch past full size, then settles
     g.globalAlpha = smooth((t - .2) / .25); g.drawImage(ring, W / 2 - R * z, 800 - R * z, D * z, D * z);
     const a = out3((t - .5) / .45), up = (1 - a) * 28, mw = 600;
@@ -331,6 +333,71 @@ async function closing() {
   };
 }
 
+const PANEL = '#10141a';
+/** Makes a killfeed row easy to read. It's tiny in a recording, so blowing it up goes soft: this finds the white letters and symbols, redraws them solid, and puts flat team colors behind the names. Operator icons at the ends only get sharpened. */
+export function crisp(looks) {
+  const { width: w, height: h } = looks[0], n = w * h, px = new Float32Array(n * 3), first = looks[0].data;
+  const same = looks.filter(l => { let d = 0; for (let i = 0; i < n * 4; i += 16) d += Math.abs(l.data[i] - first[i]); return d / (n / 4) < 14; }); // leaves out looks where the row moved
+  for (const { data } of same) for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) px[i * 3 + c] += data[i * 4 + c] / same.length;
+  const plane = f => Float32Array.from({ length: n }, (_, i) => f(px[i * 3], px[i * 3 + 1], px[i * 3 + 2]));
+  /** Runs along rows and then columns, taking the lowest or the average of everything within rx and ry. */
+  const near = (src, rx, ry, low) => {
+    const pass = (a, r, len, step, lines, hop) => { const o = new Float32Array(n); for (let q = 0; q < lines; q++) for (let i = 0; i < len; i++) { let v = low ? 999 : 0, k = 0; for (let j = Math.max(0, i - r); j <= Math.min(len - 1, i + r); j++) { const z = a[q * hop + j * step]; if (low) { if (z < v) v = z; } else v += z; k++; } o[q * hop + i * step] = low ? v : v / k; } return o; };
+    return pass(pass(src, rx, w, 1, h, w), ry, h, w, w, 1);
+  };
+  const R = Math.round(h * .45), m = plane(Math.min), dark = near(near(m, R, R, true), R >> 1, R >> 1);
+  // the game behind can peek in along the top and bottom, where there are never letters
+  const inside = Float32Array.from({ length: h }, (_, y) => smooth((.47 - Math.abs((y + .5) / h - .5)) / .07));
+  const lift = m.map((a, i) => (a - dark[i]) * inside[i / w | 0]), peak = Math.max(50, [...lift].sort((a, b) => a - b)[Math.floor(n * .97)]);
+  // thin letters are dimmer than a solid gun symbol, so each spot is judged against the brightest thing near it
+  const high = near(near(lift.map(a => -a), Math.round(h * .55), h, true), Math.round(h * .4), 0).map(a => Math.max(peak * .36, 34, -a));
+  // the names are the first and last stretch of letters, so each gets its team's color behind all of it
+  const edge = h * 1.24, inked = x => { for (let y = 0; y < h; y++) if (lift[y * w + x] > high[y * w + x] * .7) return true; }, from = Math.ceil(edge), to = Math.floor(w - 1 - edge);
+  const reach = (x, by, stop) => {
+    let last = x, start = null;
+    for (; x !== stop; x += by) if (inked(x)) {
+      if (start !== null && Math.abs(x - last) > h * .5) { if (Math.abs(last - start) > h * .7) break; start = null; } // a sliver is the edge of an icon, not a name
+      last = x; start ??= x;
+    }
+    return last;
+  };
+  const pad = h * .16, a1 = reach(from, 1, to) + pad, b0 = reach(to, -1, from) - pad;
+  const warmth = (x0, x1) => { let v = 0, k = 0; for (let y = 0; y < h; y++) for (let x = Math.ceil(x0); x < x1; x++) { const i = (y * w + x) * 3; v += px[i] - (px[i + 1] + px[i + 2]) / 2; k++; } return k ? v / k : 0; };
+  const TEAL = [26, 92, 106], RED = [138, 20, 30], mine = warmth(from, a1) > 12 ? RED : TEAL, theirs = warmth(b0, to) > 0 ? RED : TEAL;
+  const soft = [0, 1, 2].map(c => near(Float32Array.from({ length: n }, (_, i) => px[i * 3 + c]), 2, 2));
+  const out = new ImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, white = smooth((lift[i] / high[i] - .38) / .36);
+    const left = smooth((a1 - x) / 6), right = smooth((x - b0) / 6) * (1 - left), mid = smooth((Math.min(x, w - 1 - x) - edge) / 5);
+    for (let c = 0; c < 3; c++) {
+      let back = [16, 20, 26][c]; back += (mine[c] - back) * left; back += (theirs[c] - back) * right;
+      const text = back + (252 - back) * white, icon = clamp((px[i * 3 + c] * 2.1 - soft[c][i] * 1.1) / 255) * 255;
+      out.data[i * 4 + c] = text * mid + icon * (1 - mid);
+    }
+    out.data[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+/** Finds the top of the score bar (the teams, clock and score), so the empty space above it can go. It's the first thing near the top that stays put while everything else moves. Gives 0 if there's no bar. */
+async function scoreBar(v, run, sink) {
+  const w = 512, h = 180, c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true }), edges = [], from = Math.max(0, run[0].t - 60), to = run.at(-1).t + 8;
+  for (let i = 0; i < 14; i++) {
+    const f = await sink.getCanvas(from + (to - from) * i / 13).catch(() => null); if (!f) continue;
+    g.drawImage(f.canvas, v.w * .3, 0, v.w * .4, v.h * .25, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data, e = new Uint8Array(w * (h - 1)), lum = i => (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+    for (let i = 0; i < e.length; i++) e[i] = Math.abs(lum(i * 4) - lum((i + w) * 4));
+    edges.push(e);
+  }
+  if (edges.length < 8) return 0;
+  // how strong each row's edges are in nearly every frame, leaving out a few for menus and replays
+  const rows = new Float32Array(h - 1), px = new Uint8Array(edges.length);
+  for (let y = 0; y < h - 1; y++) { let n = 0; for (let x = 0; x < w; x++) { for (let k = 0; k < edges.length; k++) px[k] = edges[k][y * w + x]; n += px.sort()[4]; } rows[y] = n / w; }
+  const mid = Math.max(.4, [...rows].sort((a, b) => a - b)[h >> 1]), most = Math.max(...rows);
+  if (most < mid * 4) return 0;
+  const top = rows.findIndex(n => n >= Math.max(most * .3, mid * 2)), bar = rows.slice(top, top + 46);
+  return top < 130 && bar.filter(n => n > mid * 1.5).length > 24 ? Math.max(0, top - 5) / 720 * v.h : 0;
+}
 /** Makes one clip and returns it as a video file. quiet takes the talking out. */
 export async function cut(v, run, on, signal, { quiet = false } = {}) {
   const fps = v.fps, killAt = [];
@@ -341,6 +408,7 @@ export async function cut(v, run, on, signal, { quiet = false } = {}) {
     len += b - a - BLEND;
     return s;
   });
+  const final = shots.at(-1), fade = Math.min(OUT, (final.b - final.a) / 2); len += BLEND - fade;
   const length = len + END, total = Math.floor(length * fps);
   await document.fonts.load('800 120px Barlow');
   const ending = await closing();
@@ -350,29 +418,42 @@ export async function cut(v, run, on, signal, { quiet = false } = {}) {
 
   // your killfeed rows, cut out once they've stopped sliding, with the operator icons on both ends
   const rows = [], still = new mb.CanvasSink(v.video, { poolSize: 1 });
-  const tall = run.map(k => k.rows[3] - k.rows[1]).sort((a, b) => a - b)[run.length >> 1], wide = Math.max(...run.map(k => k.rows[2] - k.rows[0])) + tall * 2.4;
-  const size = Math.min(940 / wide, 78 / tall); // one size for every row in the clip
+  const tall = run.map(k => k.rows[3] - k.rows[1]).sort((a, b) => a - b)[run.length >> 1], wide = Math.max(...run.map(k => k.rows[2] - k.rows[0])) + tall * 2.7;
+  // one size for every row in the clip. Tall phones trim the sides of a video, so rows stay inside that
+  const size = Math.min(960 / wide, 112 / tall);
   for (const [i, k] of run.entries()) {
-    const f = await still.getCanvas(k.t + (k.rest || 0)), [l, u, r, d] = k.rows, x = Math.max(0, v.feed.left + l - tall * 1.2), w = Math.min(v.w - x, r - l + tall * 2.4);
-    const [p, pg] = make(Math.round(w * size), Math.round(tall * size), true);
-    pg.beginPath(); pg.roundRect(0, 0, p.width, p.height, 10); pg.clip(); pg.drawImage(f.canvas, x, v.feed.top + (u + d - tall) / 2, w, tall, 0, 0, p.width, p.height);
+    const [l, u, r, d] = k.rows, x = Math.max(0, v.feed.left + l - tall * 1.35), y = v.feed.top + (u + d - tall) / 2, w = Math.min(v.w - x, r - l + tall * 2.7), looks = [];
+    for (let n = 0; n < 5; n++) { // a few looks at the same row, averaged, take out most of the video noise
+      const f = await still.getCanvas(k.t + (k.rest || 0) + n * .07), [b, bg] = make(Math.round(w * size), Math.round(tall * size), false);
+      if (!f) break;
+      bg.drawImage(f.canvas, x, y, w, tall, 0, 0, b.width, b.height); looks.push(bg.getImageData(0, 0, b.width, b.height));
+    }
+    const row = crisp(looks), [p, pg] = make(W, row.height + 36, false);
+    pg.fillStyle = PANEL; pg.fillRect(0, 0, W, p.height); pg.putImageData(row, (W - row.width) >> 1, 18);
     rows.push({ p, on: killAt[i] });
   }
-  const step = Math.max(...rows.map(r => r.p.height)) + 10, TOP = 196, GAME_Y = TOP + step * run.length + 14, GAME_H = H - GAME_Y;
+  // like in the game, each kill shows for a few seconds and fades. It's gone before the next one, unless they're within 2 seconds. Then they stack, two at most
+  const STAY = 4, FADE = .4, near = n => rows[n + 1]?.on - rows[n].on < 2;
+  rows.forEach((r, n) => { r.off = Math.min(r.on + STAY, near(n) ? rows[n + 2]?.on ?? Infinity : (rows[n + 1]?.on ?? Infinity) - FADE); });
+  const spots = rows.some((r, n) => near(n)) ? 2 : 1;
+  // TikTok and Instagram cover about the top 14% (270 of 1920), so everything starts just under that. The title has this spot first, then the kills
+  const step = Math.max(...rows.map(r => r.p.height)) + 4, TOP = 272, GAME_Y = TOP + step * spots, skip = await scoreBar(v, run, still), game = v.h - skip;
+  // with a score bar, show enough width that tall phones don't trim its ends
+  const GAME_H = Math.round(Math.min(H - GAME_Y, skip ? game * W / (v.w * .44) : H));
   const words = label(run.length).toUpperCase(), [cap, cg] = make(W, 200, true);
-  cg.font = '800 112px Barlow'; cg.textAlign = 'center'; cg.textBaseline = 'middle'; cg.lineJoin = 'round';
-  cg.lineWidth = 16; cg.strokeText(words, W / 2, 104); cg.fillStyle = '#fff'; cg.fillText(words, W / 2, 104);
+  cg.font = '800 128px Barlow'; cg.textAlign = 'center'; cg.textBaseline = 'middle'; cg.lineJoin = 'round';
+  cg.lineWidth = 18; cg.strokeText(words, W / 2, 104); cg.fillStyle = '#fff'; cg.fillText(words, W / 2, 104);
 
   /** One shot: soft backdrop, then the game centered on the crosshair. blur smears it outward for the change of shot. */
   function shot(src, zoom, alpha, blur) {
     const bw = Math.min(v.w, v.h * 9 / 16);
     tg.drawImage(src, (v.w - bw) / 2, 0, bw, v.h, 0, 0, 18, 32); mg.drawImage(tiny, 0, 0, 108, 192);
     g.globalAlpha = alpha; g.drawImage(mid, 0, 0, W, H);
-    g.globalAlpha = alpha * .42; g.fillStyle = '#07131d'; g.fillRect(0, 0, W, GAME_Y);
+    g.globalAlpha = alpha * .42; g.fillStyle = '#07131d'; g.fillRect(0, 0, W, H);
     g.save(); g.beginPath(); g.rect(0, GAME_Y, W, GAME_H); g.clip();
     for (let i = 0, n = blur > .02 ? 7 : 1; i < n; i++) {
-      const z = zoom * (1 + blur * .2 * i / n), sh = v.h / z, sw = Math.min(v.w, sh * W / GAME_H);
-      g.globalAlpha = alpha / (i + 1); g.drawImage(src, (v.w - sw) / 2, (v.h - sh) / 2, sw, sh, 0, GAME_Y, W, GAME_H);
+      const z = zoom * (1 + blur * .2 * i / n), sh = game / z, sw = Math.min(v.w, sh * W / GAME_H); // it zooms from the top, so the score bar stays put
+      g.globalAlpha = alpha / (i + 1); g.drawImage(src, (v.w - sw) / 2, skip, sw, sh, 0, GAME_Y, W, GAME_H);
     }
     g.restore(); g.globalAlpha = 1;
   }
@@ -404,13 +485,16 @@ export async function cut(v, run, on, signal, { quiet = false } = {}) {
         const inn = n ? clamp((t - s.at) / BLEND) : 1, out = n < shots.length - 1 ? clamp((t - shots[n + 1].at) / BLEND) : 0;
         shot(s.now, zoom * (1 + .16 * out * out) * (1 + .12 * (1 - out3(inn))), smooth(inn), Math.sin(Math.PI * (inn < 1 ? inn : out)));
       }
-      g.drawImage(cap, 0, 0);
+      const gone = Math.max(.8, Math.min(3, killAt[0] - .5)); // the title fades in, stays a moment, and is gone before the first kill
+      if (t < gone) { g.globalAlpha = Math.min(smooth(t / .3), smooth((gone - t) / .5)); g.drawImage(cap, 0, (TOP + GAME_Y) / 2 - 104); g.globalAlpha = 1; }
       rows.forEach((r, n) => {
-        const d = t - r.on; if (d < 0) return;
-        const p = out3(d / .4), x = (W - r.p.width) / 2 + (1 - p) * 90, y = TOP + n * step;
-        g.globalAlpha = p; g.drawImage(r.p, x, y);
-        const glow = d < .6 ? (1 - smooth(d / .6)) * .55 : 0;
-        if (glow) { g.globalAlpha = glow; g.fillStyle = '#ffe2a0'; g.beginPath(); g.roundRect(x, y, r.p.width, r.p.height, 10); g.fill(); }
+        const d = t - r.on; if (d < 0 || t > r.off + FADE) return;
+        // the newest one sits on the score bar and nudges the one before it up
+        const up = rows.slice(n + 1).reduce((a, l) => a + out3(clamp((t - l.on) / .3)), 0);
+        const a = smooth(d / .18) * (1 - smooth((t - r.off) / FADE)), y = GAME_Y - step * (1 + up), slide = (1 - out3(d / .35)) * 120;
+        g.globalAlpha = a; g.fillStyle = PANEL; g.fillRect(0, y, W, r.p.height); g.drawImage(r.p, slide, y);
+        const glow = d < .5 ? (1 - smooth(d / .5)) * .35 : 0;
+        if (glow) { g.globalAlpha = glow; g.fillStyle = '#ffe2a0'; g.fillRect(0, y, W, r.p.height); }
         g.globalAlpha = 1;
       });
       if (t >= len) ending(g, t - len);

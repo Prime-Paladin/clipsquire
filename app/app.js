@@ -1,4 +1,4 @@
-import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=14';
+import { open, findKills, group, cut, label, namesSeen } from './engine.js?v=15';
 import { favorites, STYLES, ONLY, stylesOf, inWords } from './judge.js?v=13';
 import * as lib from './library.js?v=2';
 
